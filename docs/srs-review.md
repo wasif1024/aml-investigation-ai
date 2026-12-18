@@ -58,7 +58,7 @@ count towards the cap.
 | 7 | An L1 may edit the draft (HIT-01), but nothing re-checks it. An edit can add an uncited claim to the SAR draft. | Run the citation and number checks on every saved version |
 | 8 | EV-04 compares amounts and dates with the evidence. That is unreliable on free prose. | Make the draft a list of claims with typed values and evidence IDs, and render the prose from it |
 | 9 | EV-06 compares two runs, but model output varies between runs, so some differences are chance. Even 0 of 30 only shows a true rate below about 10%. | Repeat each pair, and report the range with the score |
-| 10 | EV-01 checks only that planted cases are flagged. A rule that flags everyone would pass. | Add a precision or alert-volume target, and plant near-misses |
+| 10 | EV-01 checks only that planted cases are flagged. A rule that flags everyone would pass. | Addressed for M1: the deterministic CI gate requires 100% precision and recall on the controlled synthetic set and rejects planted near-misses. |
 | 11 | A hash chain does not detect someone who rewrites the whole chain. | Use an insert-only database role, and store the latest hash outside the database |
 | 12 | The core evaluation set starts in week 5 (section 9), week 4 (10.1) or weeks 5-6 (roadmap). | Use week 5 |
 | 13 | `search_prior_cases` returns closed cases only, and a new system has none. | Seed some closed cases |

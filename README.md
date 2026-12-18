@@ -15,9 +15,66 @@ hash-chained audit log are implemented. Agents and screens are not built yet.
 
 ## System architecture
 
-The diagram follows the SRS trust boundaries: the MCP gateway is the agents' only route to case data; external model calls receive tokenized data, and tracing is redacted before export. Ground truth remains isolated from agents.
+The SRS-aligned diagram makes the trust boundaries explicit: the MCP gateway is the agents' only route to case data; external model calls receive tokenized data, and traces are redacted before export. Ground truth remains isolated from agents.
 
-![AML Investigation AI system architecture](docs/architecture.svg)
+```mermaid
+flowchart TB
+    subgraph people["1 · People and presentation"]
+        direction LR
+        users["Financial-crime team<br/>L1 · L2 · MLRO · governance · admin · auditor"]
+        dashboard["Web dashboard<br/>Queue · case workspace · approvals"]
+        keycloak["Keycloak<br/>OpenID Connect · role-based access"]
+        users -->|HTTPS| dashboard
+        dashboard <-->|OIDC sign-in| keycloak
+    end
+
+    subgraph application["2 · Application services"]
+        direction LR
+        api["Python API<br/>Authentication · authorization"]
+        services["Application services<br/>Detection R1–R5 · cases · approvals<br/>Governance · append-only audit"]
+        dashboard -->|authorized requests| api
+        api --> services
+    end
+
+    subgraph agents["3 · Agent runtime and control"]
+        direction LR
+        runtime["Agent runtime<br/>Lead + 4 specialists<br/>Draft only · no database access"]
+        mcp["MCP gateway<br/>Seven case-scoped tools<br/>Sole agent data-access path"]
+        redact["Trace redaction"]
+        runtime -->|tool calls| mcp
+        runtime -->|trace data| redact
+    end
+
+    subgraph data["4 · Data and evidence"]
+        direction LR
+        postgres[("PostgreSQL<br/>Synthetic records · alerts · cases<br/>Evidence · audit events")]
+        evaluator["Evaluation harness"]
+        groundtruth[("Ground truth<br/>Planted labels<br/>Isolated from agents")]
+    end
+
+    subgraph external["External services"]
+        direction LR
+        claude["Claude API<br/>Tokenized data only"]
+        langsmith["LangSmith<br/>Redacted traces only"]
+    end
+
+    services -->|authorized service access| postgres
+    mcp -->|case-scoped reads and draft writes| services
+    evaluator -->|evaluation labels| groundtruth
+    runtime -->|tokenized prompts| claude
+    redact --> langsmith
+
+    classDef human fill:#eef4fb,stroke:#527da5,color:#18324b
+    classDef control fill:#e7f5f3,stroke:#087e8b,color:#18324b
+    classDef agent fill:#f2ecf8,stroke:#7552a3,color:#18324b
+    classDef store fill:#f5f7fa,stroke:#7890a6,color:#18324b
+    classDef externalNode fill:#fff6e8,stroke:#bf8730,color:#18324b
+    class users,dashboard,keycloak,api,services human
+    class mcp control
+    class runtime,redact agent
+    class postgres,groundtruth store
+    class claude,langsmith externalNode
+```
 
 ## Getting started
 

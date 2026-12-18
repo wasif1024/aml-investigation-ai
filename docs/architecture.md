@@ -2,8 +2,8 @@
 
 This is the current architecture and implementation boundary for the AML investigation
 project. Solid, green components have code in the repository; dashed, gray components are
-planned or not yet connected. The agent-runtime and MCP work is a foundation on the
-`feat/secure-agent-runtime-foundation` branch; it is not an end-to-end production system.
+planned or not yet connected. The agent-runtime and MCP work is a foundation, not an
+end-to-end production system.
 
 ## Context and trust boundaries
 

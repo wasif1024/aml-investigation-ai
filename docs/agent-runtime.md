@@ -1,8 +1,7 @@
 # Secure agent-runtime foundation
 
-This document describes the Phase 2 foundation currently on
-`feat/secure-agent-runtime-foundation`. It is not a production deployment or an end-to-end
-investigation service yet.
+This document describes the Phase 2 foundation now present in the repository. It is not a
+production deployment or an end-to-end investigation service yet.
 
 ## Roles and tools
 

@@ -4,10 +4,10 @@ A governed, agentic anti-money-laundering investigation system for a fictional b
 Claude agents gather evidence and draft the case, and people make every decision. All data is synthetic, and nothing
 is ever filed with a regulator.
 
-**Status: Phase 1 data/detection is implemented; Phase 2 agent-runtime foundation is in progress on a feature branch.**
+**Status: Phase 1 data/detection and the Phase 2 agent-runtime foundation are implemented; application integration remains in progress.**
 The seeded 15-month dataset, R1-R5 detection engine, alert/case grouping, approved-rule enforcement, and
-hash-chained audit log are implemented. The secure Deep Agents/MCP foundation is being built, but it is not
-yet connected to the application backend and there is no user-facing dashboard.
+hash-chained audit log are implemented. The secure Deep Agents/MCP foundation is not yet connected to the
+application backend, and there is no user-facing dashboard.
 
 - [Requirements (SRS)](docs/SRS.pdf)
 - [SRS review](docs/srs-review.md): what to fix before building

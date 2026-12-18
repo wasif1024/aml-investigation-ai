@@ -1,0 +1,39 @@
+version: 1
+agents:
+  lead:
+    prompt: config/prompts/lead/v1.md
+    tools:
+      - get_case
+      - submit_draft
+    skills:
+      - investigation-planning
+    delegates:
+      - transaction_analyst
+      - customer_profile_analyst
+      - network_analyst
+      - narrative_writer
+  transaction_analyst:
+    prompt: config/prompts/transaction_analyst/v1.md
+    tools:
+      - get_transactions
+      - explain_rule_hit
+    skills:
+      - transaction-analysis
+  customer_profile_analyst:
+    prompt: config/prompts/customer_profile_analyst/v1.md
+    tools:
+      - get_customer_profile
+    skills:
+      - customer-profile-review
+  network_analyst:
+    prompt: config/prompts/network_analyst/v1.md
+    tools:
+      - get_counterparty_graph
+      - search_prior_cases
+    skills:
+      - counterparty-network-review
+  narrative_writer:
+    prompt: config/prompts/narrative_writer/v1.md
+    tools: []
+    skills:
+      - cited-narrative-writing

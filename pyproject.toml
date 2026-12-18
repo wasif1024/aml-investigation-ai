@@ -7,16 +7,30 @@ requires-python = ">=3.13,<3.14"
 dependencies = []
 
 [dependency-groups]
-dev = ["aml-contracts", "aml-phase1", "pytest>=8", "ruff>=0.14"]
+dev = [
+    "aml-agent-runtime",
+    "aml-contracts",
+    "aml-mcp-gateway",
+    "aml-phase1",
+    "pytest>=8",
+    "ruff>=0.14",
+]
 
 [tool.uv]
 package = false
 
 [tool.uv.workspace]
-members = ["packages/contracts", "packages/phase1"]
+members = [
+    "apps/agent-runtime",
+    "packages/contracts",
+    "packages/phase1",
+    "services/mcp-gateway",
+]
 
 [tool.uv.sources]
+aml-agent-runtime = { workspace = true }
 aml-contracts = { workspace = true }
+aml-mcp-gateway = { workspace = true }
 aml-phase1 = { workspace = true }
 
 [tool.ruff]

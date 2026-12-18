@@ -18,21 +18,27 @@ Every SRS requirement, by the phase that delivers it. "Review" numbers refer to 
 **Gate M1:** EV-01, every planted typology flagged.
 
 ## Phase 2, weeks 3-4: agents and tools
+
+The governed runtime foundation is currently being built on `feat/secure-agent-runtime-foundation`.
+The allowlist, approved prompt/skill loader, plan-before-tools helper, privacy guards, and JWT
+MCP server have tests, but Phase 2 is not complete until application services, token issuance,
+run controls, and end-to-end behavior are integrated.
+
 - [ ] MCP gateway with seven case-scoped tools (SRS 5.2, 5.3; NFR-07, NFR-12; review 3, 5, 6)
 - [ ] Spending caps per run and for the project, before the first real call; adapt WindOps `shared/claude` (NFR-04)
 - [ ] Free rehearsal mode with a scripted model; adapt WindOps ADR 0021 and 0027
-- [ ] Deep Agents restricted to the allowlist, with a test; adapt WindOps `team/build.py` (review 2)
+- [x] Deep Agents restricted to the allowlist, with a test (review 2)
 - [ ] CASE-01 Case states (review 4)
 - [ ] CASE-02 Assignment
 - [ ] AGT-01 Owner starts a run
-- [ ] AGT-02 Stored plan
+- [x] AGT-02 Stored plan foundation; persist before invoking the lead
 - [ ] AGT-03 Delegation, with data only through MCP
 - [ ] AGT-04 Citation validator (EV-03, EV-04; review 8)
 - [ ] AGT-05 Recommendation, confidence, limitations
 - [ ] AGT-06 Run limits (NFR-11)
 - [ ] AGT-08 Agents stop at Pending review
 - [ ] GOV-01 Approved models only
-- [ ] GOV-02 Approved prompts only
+- [x] GOV-02 Approved prompts and preloaded skills only
 - [ ] NFR-09 Only tokenized data reaches Claude (review 6)
 - [ ] Three real runs, at most $0.30: measure cost and time (NFR-02)
 

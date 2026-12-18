@@ -53,7 +53,7 @@ def test_every_planted_typology_is_flagged_but_near_misses_are_not():
 
     alert_customers = {alert.customer_id for alert in alerts}
     assert {"C001", "C002", "C003", "C004", "C005"} <= alert_customers
-    assert not {"C006", "C007", "C008", "C010"} & alert_customers
+    assert not {"C006", "C007", "C008", "C009", "C010"} & alert_customers
 
 
 def test_alerts_group_by_customer_into_new_cases():

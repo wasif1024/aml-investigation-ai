@@ -12,10 +12,11 @@ Every SRS requirement, by the phase that delivers it. "Review" numbers refer to 
 - [x] DET-05 Approved rule versions only
 - [x] AUD-01 Hash-chained audit log, moved from phase 3 because DET-05 and AGT-08 must log refusals; adapt WindOps `audit-service` (review 11)
 - [ ] NFR-08 Secrets
-- [ ] NFR-14 CI, including the deterministic evaluations
+- [x] NFR-14 CI, including the deterministic Phase 1 evaluation
 - [ ] Governance scope document (SRS 8.1)
 
-**Gate M1:** EV-01, every planted typology flagged.
+**Gate M1:** EV-01 passes in CI: every planted typology is detected, all planted near-misses
+are rejected, and the controlled synthetic set meets 100% precision and recall.
 
 ## Phase 2, weeks 3-4: agents and tools
 

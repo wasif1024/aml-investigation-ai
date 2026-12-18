@@ -80,7 +80,7 @@ flowchart TB
     guard -. "redact before export, when enabled" .-> tracing
 
     subgraph evaluation["Evaluation — isolated from agents"]
-        harness["Evaluation harness<br/>not implemented"]
+        harness["M1 synthetic evaluation gate<br/>implemented"]
         truth[("Synthetic ground truth<br/>never exposed to agents")]
         harness -. "evaluation only" .-> truth
     end
@@ -93,8 +93,7 @@ flowchart TB
     class staff,portal,api,cases,postgres,keycloak,backend,audit planned
     class mcp boundary
     class model,tracing externalNode
-    class truth implemented
-    class harness planned
+    class harness,truth implemented
 ```
 
 Dashed connections identify interfaces or integrations that do not yet exist. In
@@ -158,7 +157,7 @@ sequenceDiagram
 | MCP gateway | Seven strict tools, JWT verification, role/case/customer/alert scope checks, output sanitization, and hash-only audit events are implemented behind backend/audit interfaces. Token issuance and application adapters remain. |
 | External model and traces | Model calls are guarded and should contain tokenized data only. LangSmith client creation is opt-in and provides redaction callbacks; tracing remains off until the complete application path is verified. |
 | Human workflow | Dashboard, authenticated API, assignment, approvals, and review screens are planned. Agents can only prepare a draft; a person remains responsible for disposition. |
-| Evaluation | Synthetic ground-truth labels are generated, but the evaluation harness is not implemented. Labels are not exposed through the agent runtime or MCP tools. |
+| Evaluation | The deterministic M1 gate verifies all five planted typologies and rejects all five planted near-misses at 100% precision and recall. The broader EV-01–EV-09 evaluation set is not implemented. Labels are consumed only by offline evaluation and are not exposed through the agent runtime or MCP tools. |
 
 For role-level tool lists, privacy behavior, and runtime setup, see
 [the agent runtime foundation](agent-runtime.md). The SRS remains the source of product

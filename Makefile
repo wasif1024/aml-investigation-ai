@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help up down check format
+.PHONY: help up down check format evaluate-m1
 
 help: ## Show the commands
 	@grep -E '^[a-z-]+:.*## ' Makefile | sed -E 's/:.*## /|/' | awk -F'|' '{printf "  %-8s %s\n", $$1, $$2}'
@@ -14,6 +14,10 @@ check: ## Formatting, linting and tests, as CI runs them
 	uv run ruff format --check .
 	uv run ruff check .
 	uv run pytest -q
+	uv run python -m aml_phase1.evaluation --seed 2026
 
 format: ## Apply formatting
 	uv run ruff format .
+
+evaluate-m1: ## Run the deterministic Phase 1 M1 evaluation
+	uv run python -m aml_phase1.evaluation --seed 2026

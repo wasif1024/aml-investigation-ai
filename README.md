@@ -6,7 +6,8 @@ is ever filed with a regulator.
 
 **Status: Phase 1 data/detection and the Phase 2 agent-runtime foundation are implemented; application integration remains in progress.**
 The seeded 15-month dataset, R1-R5 detection engine, alert/case grouping, approved-rule enforcement, and
-hash-chained audit log are implemented. The secure Deep Agents/MCP foundation is not yet connected to the
+hash-chained audit log are implemented. The deterministic M1 evaluation gate passes in CI with every planted
+typology detected and near-miss rejected. The secure Deep Agents/MCP foundation is not yet connected to the
 application backend, and there is no user-facing dashboard.
 
 - [Requirements (SRS)](docs/SRS.pdf)
@@ -58,7 +59,7 @@ flowchart TB
 
     subgraph existing["Implemented foundations and isolated labels"]
         detection["Phase 1<br/>Synthetic data · R1–R5 · case grouping"]
-        evaluation["Evaluation harness<br/>not implemented"] -. "evaluation only" .-> truth[("Ground truth<br/>isolated from agents")]
+        evaluation["M1 EV-01 gate implemented<br/>full EV-01–EV-09 suite planned"] -. "evaluation only" .-> truth[("Ground truth<br/>isolated from agents")]
     end
     detection -. "application integration pending" .-> services
 
@@ -75,8 +76,8 @@ flowchart TB
     classDef planned fill:#f4f5f6,stroke:#7a8288,stroke-dasharray:5 5,color:#30363b
     classDef boundary fill:#e8f3f5,stroke:#167c8c,color:#173b46
     classDef externalNode fill:#fff5e5,stroke:#b6802c,color:#463418
-    class planner,plancheck,store,registry,lead,specialists,privacy,detection,truth implemented
-    class backend,issuer,staff,app,services,database,evaluation planned
+    class planner,plancheck,store,registry,lead,specialists,privacy,detection,evaluation,truth implemented
+    class backend,issuer,staff,app,services,database planned
     class mcp boundary
     class model,traces externalNode
 ```

@@ -18,7 +18,7 @@ hash-chained audit log are implemented. Agents and screens are not built yet.
 The SRS-aligned diagram makes the trust boundaries explicit: the MCP gateway is the agents' only route to case data; external model calls receive tokenized data, and traces are redacted before export. Ground truth remains isolated from agents.
 
 ```mermaid
-flowchart TB
+flowchart LR
     people["People<br/>L1 · L2 · MLRO · governance · admin · auditor"]
     dashboard["Dashboard<br/>Queue · case workspace · approvals"]
     identity["Keycloak<br/>OIDC · role-based access"]

@@ -1,0 +1,47 @@
+# SRS 6.3 demo thresholds. Not legal thresholds for any country. Amounts are in minor units (cents).
+# Nothing reads this file yet. Every rule stays a draft until the governance officer role
+# approves it (DET-05).
+currency: USD
+rules:
+  - id: R1
+    typology: structuring
+    version: 1
+    status: draft
+    params:
+      min_deposits: 3
+      window_days: 7
+      reporting_threshold_minor: 1000000
+      band_min_pct: 80
+      band_max_pct: 99
+  - id: R2
+    typology: rapid_pass_through
+    version: 1
+    status: draft
+    params:
+      min_outflow_pct: 90
+      window_hours: 48
+      min_inflow_minor: 2500000
+  - id: R3
+    typology: high_risk_jurisdiction
+    version: 1
+    status: draft
+    params:
+      min_total_minor: 1500000
+      window_days: 30
+      jurisdictions: [] # open question in SRS 10.2; the review recommends fictional codes
+  - id: R4
+    typology: dormant_reactivation
+    version: 1
+    status: draft
+    params:
+      dormant_months: 12 # needs more than 12 months of data; see docs/srs-review.md, item 1
+      min_moved_minor: 2000000
+      window_days: 14
+  - id: R5
+    typology: funnel_account
+    version: 1
+    status: draft
+    params:
+      min_distinct_senders: 10
+      window_days: 7
+      max_outflow_counterparties: 2

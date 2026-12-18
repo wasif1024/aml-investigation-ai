@@ -1,0 +1,26 @@
+# The only place that sets a Claude model, price or spending cap (SRS 5.1 and NFR-04).
+# Nothing reads this file yet. Modelled on WindOps AI's claude-policy.yaml.
+version: 1
+status: draft # the governance officer role approves it (GOV-01)
+
+agents:
+  lead: claude-haiku-5-5
+  transaction_analyst: claude-haiku-5-5
+  customer_profile_analyst: claude-haiku-5-5
+  network_analyst: claude-haiku-5-5
+  narrative_writer: claude-haiku-5-5
+evaluator: claude-haiku-5-5
+
+caps:
+  run_tokens: 200000
+  run_usd: 0.10
+  project_usd: 10.00
+
+# USD per million tokens. Check against the pricing page before the first real run.
+pricing:
+  claude-haiku-5-5:
+    input: 0.10
+    output: 0.50
+    long_prompt: # any request whose prompt is over 100,000 tokens
+      input: 0.50
+      output: 2.50

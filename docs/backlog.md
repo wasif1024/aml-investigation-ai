@@ -1,0 +1,70 @@
+# Backlog
+
+Every SRS requirement, by the phase that delivers it. "Review" numbers refer to [srs-review.md](srs-review.md).
+
+## Phase 1, weeks 1-2: foundation and data
+- [ ] NFR-16 One-command setup, with a Keycloak realm and the six roles (NFR-06)
+- [x] Seeded data generator with ground truth, near-misses and injection memos (SRS 6.1; review 1, 10)
+- [x] DET-01 Ingest and validate
+- [x] DET-02 Rules R1 to R5 in Python (NFR-01, NFR-05)
+- [x] DET-03 Alerts
+- [x] DET-04 Group alerts into cases
+- [x] DET-05 Approved rule versions only
+- [x] AUD-01 Hash-chained audit log, moved from phase 3 because DET-05 and AGT-08 must log refusals; adapt WindOps `audit-service` (review 11)
+- [ ] NFR-08 Secrets
+- [ ] NFR-14 CI, including the deterministic evaluations
+- [ ] Governance scope document (SRS 8.1)
+
+**Gate M1:** EV-01, every planted typology flagged.
+
+## Phase 2, weeks 3-4: agents and tools
+- [ ] MCP gateway with seven case-scoped tools (SRS 5.2, 5.3; NFR-07, NFR-12; review 3, 5, 6)
+- [ ] Spending caps per run and for the project, before the first real call; adapt WindOps `shared/claude` (NFR-04)
+- [ ] Free rehearsal mode with a scripted model; adapt WindOps ADR 0021 and 0027
+- [ ] Deep Agents restricted to the allowlist, with a test; adapt WindOps `team/build.py` (review 2)
+- [ ] CASE-01 Case states (review 4)
+- [ ] CASE-02 Assignment
+- [ ] AGT-01 Owner starts a run
+- [ ] AGT-02 Stored plan
+- [ ] AGT-03 Delegation, with data only through MCP
+- [ ] AGT-04 Citation validator (EV-03, EV-04; review 8)
+- [ ] AGT-05 Recommendation, confidence, limitations
+- [ ] AGT-06 Run limits (NFR-11)
+- [ ] AGT-08 Agents stop at Pending review
+- [ ] GOV-01 Approved models only
+- [ ] GOV-02 Approved prompts only
+- [ ] NFR-09 Only tokenized data reaches Claude (review 6)
+- [ ] Three real runs, at most $0.30: measure cost and time (NFR-02)
+
+**Gate M2:** a cited draft, built through MCP tools only. Keep LangSmith off until OBS-01 passes.
+
+## Phase 3, weeks 5-6: review and control
+- [ ] HIT-01 Accept, edit or reject, with edits re-checked (review 7)
+- [ ] HIT-02 Close as false positive
+- [ ] HIT-03 Four-eyes approval
+- [ ] HIT-04 SAR draft export
+- [ ] GOV-03 Kill switch
+- [ ] AUD-02 Evidence package (NFR-13)
+- [ ] OBS-01 Trace redaction; adapt WindOps `trace_redaction.py` (NFR-10)
+- [ ] OBS-02 Trace tags
+- [ ] Core evaluation set, 15 runs, at most $1.50
+
+**Gate M3:** one case runs end to end, to SAR draft export.
+
+## Phase 4, weeks 7-8: dashboard, tests, release
+- [ ] UI-01 Queue (NFR-03)
+- [ ] UI-02 Case workspace
+- [ ] UI-03 Approval center
+- [ ] Full evaluation set, 60 runs, at most $6.00, EV-01 to EV-09
+- [ ] Risk register and impact assessment, each risk linked to a test (SRS 8.2, 8.3)
+- [ ] Acceptance scenario (SRS 9.3), demo and walkthrough
+
+P1, cut these first:
+- [ ] CASE-03 Age timer
+- [ ] AGT-07 Resume after a crash
+- [ ] GOV-04 Incidents
+- [ ] UI-04 Governance center
+- [ ] UI-05 Audit viewer
+- [ ] NFR-15 Accessibility
+
+**Gate M4:** every evaluation target met, and the demo is reproducible.

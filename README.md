@@ -4,13 +4,15 @@ A governed, agentic anti-money-laundering investigation system for a fictional b
 Claude agents gather evidence and draft the case, and people make every decision. All data is synthetic, and nothing
 is ever filed with a regulator.
 
-**Status: Phase 1 foundation started.** The structure, local infrastructure, tool allowlist and checks exist.
+**Status: Phase 1 data/detection is implemented; Phase 2 agent-runtime foundation is in progress on a feature branch.**
 The seeded 15-month dataset, R1-R5 detection engine, alert/case grouping, approved-rule enforcement, and
-hash-chained audit log are implemented. Agents and screens are not built yet.
+hash-chained audit log are implemented. The secure Deep Agents/MCP foundation is being built, but it is not
+yet connected to the application backend and there is no user-facing dashboard.
 
 - [Requirements (SRS)](docs/SRS.pdf)
 - [SRS review](docs/srs-review.md): what to fix before building
 - [Backlog](docs/backlog.md): every requirement, by phase
+- [Agent runtime foundation](docs/agent-runtime.md): roles, prompts/skills, tool boundaries, planning and privacy
 - [CI/CD architecture](docs/cicd.md): quality gates and release pipeline
 
 ## System architecture
@@ -79,8 +81,8 @@ make check             # formatting, linting and tests
 | --- | --- |
 | `apps/` | Dashboard, API, agent runtime |
 | `services/` | Detection engine, case, approval, governance, audit, MCP gateway |
-| `packages/contracts/` | The seven MCP tools and which agent may call each |
-| `config/` | Detection rule thresholds; Claude models, prices and spending caps |
+| `packages/contracts/` | MCP tool allowlists and run-scoped privacy contracts |
+| `config/`, `skills/` | Detection thresholds; approved agent prompts and preloaded skills |
 | `datasets/` | Data generator, ground truth, evaluations |
 | `docs/` | Requirements, review and backlog |
 

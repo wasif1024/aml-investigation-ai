@@ -1,0 +1,81 @@
+# Secure agent-runtime foundation
+
+This document describes the Phase 2 foundation currently on
+`feat/secure-agent-runtime-foundation`. It is not a production deployment or an end-to-end
+investigation service yet.
+
+## Roles and tools
+
+| Agent | MCP tools | Delegation |
+| --- | --- | --- |
+| `lead` | `get_case`, `submit_draft` | May use Deep Agents `task` for the four fixed specialists |
+| `transaction_analyst` | `get_transactions`, `explain_rule_hit` | None |
+| `customer_profile_analyst` | `get_customer_profile` | None |
+| `network_analyst` | `get_counterparty_graph`, `search_prior_cases` | None |
+| `narrative_writer` | None | None |
+
+`aml_contracts.tools` is the canonical tool allowlist. The runtime validates that the MCP
+server exposes exactly its seven tools and that the approved role registry matches each
+allowlist. The Anthropic harness profile removes filesystem, execution, todo-planning,
+summarization, and general-purpose-agent capabilities from the model-facing runtime. A
+second per-role middleware rejects any tool call outside that role's allowlist, including
+calls to filesystem tools that Deep Agents internally installs in its graph.
+
+The MCP server exposes strict Pydantic input schemas and verifies JWTs using configured
+JWKS, issuer, audience, and the `aml:investigate` scope. Runtime identity and case scope are
+read from verified token claims. The server delegates data access to a `ToolBackend` protocol;
+an application-backed implementation and token issuer are not connected yet.
+
+## Approved prompts and skills
+
+`config/agents.yaml` lists exactly the five permitted roles, their prompt paths, tool
+allowlists, assigned skills, and the lead's fixed delegation set. Each Markdown prompt and
+`skills/*/SKILL.md` file has YAML frontmatter with a positive version and `status: approved`.
+The registry loader rejects unapproved files, unexpected roles/tools, duplicate skill
+assignments, and paths outside the repository. It computes a SHA-256 content pin for every
+loaded prompt and skill.
+
+Skills are trusted runtime-loaded content injected into each role's system prompt. The
+runtime does not pass skill paths to Deep Agents' filesystem-based skills middleware and
+does not give agents file-reading or skill-loading tools.
+In a source checkout, the loader discovers the repository root. Packaged deployments must
+mount the approved `config/` and `skills/` directories and set `AML_AGENT_CONFIG_ROOT`.
+
+## Planning and execution order
+
+`StructuredPlanGenerator` requests a typed plan with one objective per fixed specialist.
+The runtime checks the plan for unredacted PII and for exact specialist coverage. The
+`SQLitePlanStore` commits the plan before `run_planned_investigation` invokes the lead agent.
+The store rejects replacing a plan for the same run and case.
+Set `AML_PLAN_DB_PATH` to a persistent file path when wiring the store into an application;
+`:memory:` is deliberately rejected because it cannot provide persistence across operations.
+
+SQLite is an interface implementation for local foundation work, not the production
+encrypted database integration. Deployments must supply a durable, access-controlled
+database path and retain plan records with the investigation audit trail.
+
+## Privacy and tracing
+
+`PiiProtector` uses a run-scoped HMAC key of at least 32 bytes to tokenize configured
+identifiers and common email, phone, and tax-ID patterns. Sensitive structured fields are
+tokenized; memo-like fields are escaped and enclosed in `<untrusted-data>` delimiters.
+`PrivacyGuardMiddleware` fails closed if unredacted data is about to cross a model boundary,
+checks model responses and tool arguments, and sanitizes tool results before the next model
+call. The same run-scoped protector must be supplied wherever the gateway and runtime share
+tokens.
+
+LangSmith integration is opt-in. `langsmith_client_from_environment` returns no client
+unless `LANGSMITH_TRACING=true`; when enabled it requires `LANGSMITH_API_KEY` and installs
+input, output, and metadata redactors. The application must use this client for traced
+operations; enabling tracing through some other LangSmith client bypasses these callbacks.
+
+## Not yet delivered
+
+- Production token issuance, application-backed MCP data access, and end-to-end run wiring.
+- Spend caps, per-run limits, citation validation, a rehearsal model, human approval, and
+  run-resume behavior.
+- Production persistence/encryption and audit integration for plans and traces.
+- End-to-end tests against the application services and a production tracing path.
+
+Run the foundation regression tests with `uv run pytest -q tests/test_secure_agent_foundation.py`.
+The repository-wide `make check` remains the required pre-PR quality gate.

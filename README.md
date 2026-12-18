@@ -19,60 +19,47 @@ The SRS-aligned diagram makes the trust boundaries explicit: the MCP gateway is 
 
 ```mermaid
 flowchart TB
-    subgraph people["1 · People and presentation"]
-        direction LR
-        users["Financial-crime team<br/>L1 · L2 · MLRO · governance · admin · auditor"]
-        dashboard["Web dashboard<br/>Queue · case workspace · approvals"]
-        keycloak["Keycloak<br/>OpenID Connect · role-based access"]
-        users -->|HTTPS| dashboard
-        dashboard <-->|OIDC sign-in| keycloak
-    end
+    people["People<br/>L1 · L2 · MLRO · governance · admin · auditor"]
+    dashboard["Dashboard<br/>Queue · case workspace · approvals"]
+    identity["Keycloak<br/>OIDC · role-based access"]
+    api["Python API<br/>Authentication · authorization"]
+    services["Application services<br/>Detection R1–R5 · cases · approvals<br/>Governance · append-only audit"]
+    database[("PostgreSQL<br/>Synthetic records · alerts · cases<br/>Evidence · audit events")]
 
-    subgraph application["2 · Application services"]
-        direction LR
-        api["Python API<br/>Authentication · authorization"]
-        services["Application services<br/>Detection R1–R5 · cases · approvals<br/>Governance · append-only audit"]
-        dashboard -->|authorized requests| api
-        api --> services
-    end
+    runtime["Agent runtime<br/>Lead + 4 specialists<br/>Draft only · no database access"]
+    mcp["MCP gateway<br/>Seven case-scoped tools<br/>Agents' only data-access path"]
+    claude["Claude API<br/>Tokenized data only"]
+    redaction["Trace redaction"]
+    langsmith["LangSmith<br/>Redacted traces only"]
 
-    subgraph agents["3 · Agent runtime and control"]
-        direction LR
-        runtime["Agent runtime<br/>Lead + 4 specialists<br/>Draft only · no database access"]
-        mcp["MCP gateway<br/>Seven case-scoped tools<br/>Sole agent data-access path"]
-        redact["Trace redaction"]
-        runtime -->|tool calls| mcp
-        runtime -->|trace data| redact
-    end
+    evaluator["Evaluation harness"]
+    truth[("Ground truth<br/>Planted labels · isolated from agents")]
 
-    subgraph data["4 · Data and evidence"]
-        direction LR
-        postgres[("PostgreSQL<br/>Synthetic records · alerts · cases<br/>Evidence · audit events")]
-        evaluator["Evaluation harness"]
-        groundtruth[("Ground truth<br/>Planted labels<br/>Isolated from agents")]
-    end
+    people -->|HTTPS| dashboard
+    dashboard -->|OIDC sign-in| identity
+    dashboard -->|authorized requests| api
+    api --> services
+    services --> database
 
-    subgraph external["External services"]
-        direction LR
-        claude["Claude API<br/>Tokenized data only"]
-        langsmith["LangSmith<br/>Redacted traces only"]
-    end
-
-    services -->|authorized service access| postgres
+    runtime -->|tool calls| mcp
     mcp -->|case-scoped reads and draft writes| services
-    evaluator -->|evaluation labels| groundtruth
     runtime -->|tokenized prompts| claude
-    redact --> langsmith
+    runtime -->|trace data| redaction
+    redaction --> langsmith
+
+    evaluator -->|evaluation labels only| truth
 
     classDef human fill:#eef4fb,stroke:#527da5,color:#18324b
-    classDef control fill:#e7f5f3,stroke:#087e8b,color:#18324b
+    classDef service fill:#f5f8fb,stroke:#7890a6,color:#18324b
     classDef agent fill:#f2ecf8,stroke:#7552a3,color:#18324b
+    classDef gateway fill:#e7f5f3,stroke:#087e8b,color:#18324b
     classDef store fill:#f5f7fa,stroke:#7890a6,color:#18324b
     classDef externalNode fill:#fff6e8,stroke:#bf8730,color:#18324b
-    class users,dashboard,keycloak,api,services human
-    class mcp control
-    class runtime,redact agent
-    class postgres,groundtruth store
+    class people,dashboard,identity human
+    class api,services service
+    class runtime,redaction agent
+    class mcp gateway
+    class database,evaluator,truth store
     class claude,langsmith externalNode
 ```
 

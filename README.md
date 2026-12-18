@@ -17,52 +17,68 @@ yet connected to the application backend and there is no user-facing dashboard.
 
 ## System architecture
 
-The SRS-aligned diagram makes the trust boundaries explicit: the MCP gateway is the agents' only route to case data; external model calls receive tokenized data, and traces are redacted before export. Ground truth remains isolated from agents.
+This diagram distinguishes implemented foundations from integrations still pending. The
+agents' only data path is the case-scoped MCP gateway; model calls pass privacy checks, plans
+are persisted before MCP use, and ground truth remains isolated from agents. See the
+[system architecture document](docs/architecture.md) for execution order, trust boundaries,
+and component status.
 
 ```mermaid
-flowchart LR
-    people["People<br/>L1 · L2 · MLRO · governance · admin · auditor"]
-    dashboard["Dashboard<br/>Queue · case workspace · approvals"]
-    identity["Keycloak<br/>OIDC · role-based access"]
-    api["Python API<br/>Authentication · authorization"]
-    services["Application services<br/>Detection R1–R5 · cases · approvals<br/>Governance · append-only audit"]
-    database[("PostgreSQL<br/>Synthetic records · alerts · cases<br/>Evidence · audit events")]
+flowchart TB
+    subgraph runtime["Agent runtime foundation"]
+        planner["Sanitize brief + request structured plan"]
+        plancheck["Validate PII + specialist coverage"]
+        store[("SQLite plan store<br/>commit before tools")]
+        registry["Approved prompts +<br/>preloaded skills"]
+        lead["Deep Agents lead"]
+        specialists["Four fixed specialists"]
+        privacy["Role allowlists + PII middleware"]
+        plancheck --> store --> lead
+        registry --> lead
+        registry --> specialists
+        lead -->|"task · lead only"| specialists
+        specialists --> lead
+        lead --> privacy
+        specialists --> privacy
+    end
 
-    runtime["Agent runtime<br/>Lead + 4 specialists<br/>Draft only · no database access"]
-    mcp["MCP gateway<br/>Seven case-scoped tools<br/>Agents' only data-access path"]
-    claude["Claude API<br/>Tokenized data only"]
-    redaction["Trace redaction"]
-    langsmith["LangSmith<br/>Redacted traces only"]
+    subgraph boundaries["External boundaries"]
+        model["Anthropic Claude<br/>tokenized data only"]
+        mcp["JWT MCP gateway<br/>7 strict case-scoped tools"]
+        issuer["Runtime JWT issuer<br/>pending"]
+        backend["Application data adapter<br/>integration pending"]
+    end
 
-    evaluator["Evaluation harness"]
-    truth[("Ground truth<br/>Planted labels · isolated from agents")]
+    privacy -->|"model calls"| model
+    planner -->|"sanitized planning prompt"| model
+    model -. "structured plan" .-> plancheck
+    privacy -->|"tool calls"| mcp
+    issuer -. "run token" .-> mcp
+    mcp -. "backend adapter pending" .-> backend
 
-    people -->|HTTPS| dashboard
-    dashboard -->|OIDC sign-in| identity
-    dashboard -->|authorized requests| api
-    api --> services
-    services --> database
+    subgraph existing["Implemented foundations and isolated labels"]
+        detection["Phase 1<br/>Synthetic data · R1–R5 · case grouping"]
+        evaluation["Evaluation harness<br/>not implemented"] -. "evaluation only" .-> truth[("Ground truth<br/>isolated from agents")]
+    end
+    detection -. "application integration pending" .-> services
 
-    runtime -->|tool calls| mcp
-    mcp -->|case-scoped reads and draft writes| services
-    runtime -->|tokenized prompts| claude
-    runtime -->|trace data| redaction
-    redaction --> langsmith
+    subgraph planned["Human workflow — planned"]
+        staff["Case owners and reviewers"] --> app["Dashboard and authenticated API"]
+        app --> services["Case, assignment, approval services"]
+        services --> database[("PostgreSQL adapter pending")]
+    end
+    services -. "run orchestration pending" .-> planner
+    backend -. "operational reads and draft writes pending" .-> services
+    privacy -. "redacted tracing; off by default" .-> traces["LangSmith"]
 
-    evaluator -->|evaluation labels only| truth
-
-    classDef human fill:#eef4fb,stroke:#527da5,color:#18324b
-    classDef service fill:#f5f8fb,stroke:#7890a6,color:#18324b
-    classDef agent fill:#f2ecf8,stroke:#7552a3,color:#18324b
-    classDef gateway fill:#e7f5f3,stroke:#087e8b,color:#18324b
-    classDef store fill:#f5f7fa,stroke:#7890a6,color:#18324b
-    classDef externalNode fill:#fff6e8,stroke:#bf8730,color:#18324b
-    class people,dashboard,identity human
-    class api,services service
-    class runtime,redaction agent
-    class mcp gateway
-    class database,evaluator,truth store
-    class claude,langsmith externalNode
+    classDef implemented fill:#e8f4ea,stroke:#27824b,color:#173b24
+    classDef planned fill:#f4f5f6,stroke:#7a8288,stroke-dasharray:5 5,color:#30363b
+    classDef boundary fill:#e8f3f5,stroke:#167c8c,color:#173b46
+    classDef externalNode fill:#fff5e5,stroke:#b6802c,color:#463418
+    class planner,plancheck,store,registry,lead,specialists,privacy,detection,truth implemented
+    class backend,issuer,staff,app,services,database,evaluation planned
+    class mcp boundary
+    class model,traces externalNode
 ```
 
 ## Getting started
@@ -84,6 +100,6 @@ make check             # formatting, linting and tests
 | `packages/contracts/` | MCP tool allowlists and run-scoped privacy contracts |
 | `config/`, `skills/` | Detection thresholds; approved agent prompts and preloaded skills |
 | `datasets/` | Data generator, ground truth, evaluations |
-| `docs/` | Requirements, review and backlog |
+| `docs/` | Requirements, architecture, reviews and backlog |
 
 The project aims to align with ISO/IEC 42001 practices. It claims no certification or conformity.

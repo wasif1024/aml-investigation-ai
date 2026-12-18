@@ -13,6 +13,12 @@ hash-chained audit log are implemented. Agents and screens are not built yet.
 - [Backlog](docs/backlog.md): every requirement, by phase
 - [CI/CD architecture](docs/cicd.md): quality gates and release pipeline
 
+## System architecture
+
+The diagram follows the SRS trust boundaries: the MCP gateway is the agents' only route to case data; external model calls receive tokenized data, and tracing is redacted before export. Ground truth remains isolated from agents.
+
+![AML Investigation AI system architecture](docs/architecture.svg)
+
 ## Getting started
 
 Needs Docker, uv and make.

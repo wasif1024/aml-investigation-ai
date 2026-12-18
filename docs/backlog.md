@@ -19,10 +19,10 @@ Every SRS requirement, by the phase that delivers it. "Review" numbers refer to 
 
 ## Phase 2, weeks 3-4: agents and tools
 
-The governed runtime foundation is currently being built on `feat/secure-agent-runtime-foundation`.
-The allowlist, approved prompt/skill loader, plan-before-tools helper, privacy guards, and JWT
-MCP server have tests, but Phase 2 is not complete until application services, token issuance,
-run controls, and end-to-end behavior are integrated.
+The governed runtime foundation is implemented. The allowlist, approved prompt/skill loader,
+plan-before-tools helper, privacy guards, and JWT MCP server have tests, but Phase 2 is not
+complete until application services, token issuance, run controls, and end-to-end behavior
+are integrated.
 
 - [ ] MCP gateway with seven case-scoped tools (SRS 5.2, 5.3; NFR-07, NFR-12; review 3, 5, 6)
 - [ ] Spending caps per run and for the project, before the first real call; adapt WindOps `shared/claude` (NFR-04)

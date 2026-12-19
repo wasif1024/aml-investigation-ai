@@ -67,7 +67,7 @@ def create_mcp_server(gateway: ToolGateway, auth: JWTVerifier) -> FastMCP:
         ctx: Context,
         page: int = 1,
     ) -> dict[str, Any]:
-        """Return a page of at most 200 transactions for the run's customer and date window."""
+        """Return up to 200 case-linked transactions in the requested date window."""
         return await gateway.invoke(
             _identity_from_context(),
             "get_transactions",
@@ -81,7 +81,7 @@ def create_mcp_server(gateway: ToolGateway, auth: JWTVerifier) -> FastMCP:
 
     @server.tool
     async def explain_rule_hit(alert_id: str, ctx: Context) -> dict[str, Any]:
-        """Explain the approved rule and evidence for an alert in the current case."""
+        """Return rule metadata and case-linked evidence for an alert in the current case."""
         return await gateway.invoke(
             _identity_from_context(), "explain_rule_hit", {"alert_id": alert_id}
         )

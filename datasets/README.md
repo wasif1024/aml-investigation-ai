@@ -42,11 +42,13 @@ Evaluation can run draft rules without approving or changing them.
 ## Ground-truth boundary
 
 Ground truth is used by the offline M1 evaluator, not by an integrated agent or MCP
-application path; those application adapters are not implemented yet. Do not pass an
-`EvaluationFixture` to an agent or MCP tool. `CaseEvidence` is case-scoped and excludes
-labels. Its `to_backend_payload()` method maps identifiers and memo text to field names
-recognized by the privacy sanitizer and omits the case ID, which stays in verified tool
-context. The result remains raw and must not be sent directly to a model. An application
-adapter must return it through `ToolGateway` (which applies the run-scoped `PiiProtector`)
-before agent/tool use; that adapter is not wired yet. Tests must continue to verify that
-ground-truth labels cannot reach agent/tool inputs.
+application path. The local synthetic backend is a read-only adapter, not an end-to-end
+application. Do not pass an `EvaluationFixture` to an agent or MCP tool. `CaseEvidence` is
+case-scoped and excludes labels. Its `to_backend_payload()` method maps identifiers and memo
+text to field names recognized by the privacy sanitizer and omits the case ID, which stays in
+verified tool context. The result remains raw and must not be sent directly to a model. The
+local `SyntheticDatasetToolBackend` uses this projection for `get_case`, `get_transactions`, and
+`explain_rule_hit`; results must still pass through `ToolGateway`, which applies the run-scoped
+`PiiProtector`, before agent/tool use. The other MCP tools and end-to-end application wiring
+are not implemented. Tests must continue to verify that ground-truth labels cannot reach
+agent/tool inputs.

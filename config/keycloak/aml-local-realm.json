@@ -1,0 +1,62 @@
+{
+  "realm": "aml-local",
+  "displayName": "AML Investigation AI Local",
+  "enabled": true,
+  "sslRequired": "none",
+  "registrationAllowed": false,
+  "loginWithEmailAllowed": false,
+  "duplicateEmailsAllowed": false,
+  "resetPasswordAllowed": false,
+  "rememberMe": false,
+  "verifyEmail": false,
+  "roles": {
+    "realm": [
+      {
+        "name": "l1_investigator",
+        "description": "L1 investigator"
+      },
+      {
+        "name": "l2_senior_investigator",
+        "description": "L2 senior investigator"
+      },
+      {
+        "name": "mlro",
+        "description": "MLRO (compliance officer)"
+      },
+      {
+        "name": "governance_officer",
+        "description": "Governance officer"
+      },
+      {
+        "name": "platform_admin",
+        "description": "Platform admin"
+      },
+      {
+        "name": "auditor",
+        "description": "Auditor"
+      }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "aml-dashboard",
+      "name": "AML Investigation AI local dashboard",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": [
+        "http://localhost:3000/*"
+      ],
+      "webOrigins": [
+        "http://localhost:3000"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256"
+      }
+    }
+  ]
+}

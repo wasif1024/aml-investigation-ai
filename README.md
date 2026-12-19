@@ -85,14 +85,17 @@ flowchart TB
 
 ## Getting started
 
-Needs Docker, uv and make.
+Needs Docker Compose v2, curl, uv and make.
 
 ```bash
 cp .env.example .env   # then set the local passwords
 chmod 600 .env
-make up                # PostgreSQL on localhost:5434, Keycloak on localhost:8180
-make check             # formatting, linting and tests
+make up                # starts services and imports the local Keycloak realm with six roles
+make check             # formatting, linting, secret checks, tests, and M1 evaluation
 ```
+
+See [local development setup](docs/local-development.md) for the realm, role names, and
+local login details.
 
 ## Layout
 

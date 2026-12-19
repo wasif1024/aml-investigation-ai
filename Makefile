@@ -4,8 +4,9 @@
 help: ## Show the commands
 	@grep -E '^[a-z-]+:.*## ' Makefile | sed -E 's/:.*## /|/' | awk -F'|' '{printf "  %-8s %s\n", $$1, $$2}'
 
-up: ## Start PostgreSQL and Keycloak
-	docker compose up -d
+up: ## Start local services and wait for the Keycloak realm
+	docker compose up -d --wait --wait-timeout 90
+	curl --fail --silent --show-error --retry 30 --retry-all-errors --retry-delay 1 --max-time 2 http://127.0.0.1:8180/realms/aml-local/.well-known/openid-configuration > /dev/null
 
 down: ## Stop them and keep the data
 	docker compose down

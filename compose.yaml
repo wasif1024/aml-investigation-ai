@@ -15,10 +15,12 @@ services:
       retries: 10
   keycloak:
     image: quay.io/keycloak/keycloak:26.4
-    command: start-dev
+    command: ["start-dev", "--import-realm"]
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?set it in .env}
+    volumes:
+      - ./config/keycloak/aml-local-realm.json:/opt/keycloak/data/import/aml-local-realm.json:ro
     ports: ["127.0.0.1:8180:8080"]
 volumes:
   postgres-data:

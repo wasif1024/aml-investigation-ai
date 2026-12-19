@@ -17,7 +17,7 @@ flowchart TB
     end
 
     subgraph platform["Case platform — integration pending"]
-        keycloak["Keycloak<br/>local development infrastructure"]
+        keycloak["Keycloak 26<br/>local realm · six SRS roles"]
         cases["Case, assignment, approval<br/>and governance services<br/>not implemented"]
         postgres[("PostgreSQL<br/>container available; app adapter pending")]
         portal -. "OIDC login" .-> keycloak
@@ -90,7 +90,8 @@ flowchart TB
     classDef boundary fill:#e8f3f5,stroke:#167c8c,color:#173b46
     classDef externalNode fill:#fff5e5,stroke:#b6802c,color:#463418
     class synthetic,detect,group,orchestrator,sanitize,planner,plancheck,planstore,lead,specialists,guard implemented
-    class staff,portal,api,cases,postgres,keycloak,backend,audit planned
+    class keycloak,postgres implemented
+    class staff,portal,api,cases,backend,audit planned
     class mcp boundary
     class model,tracing externalNode
     class harness,truth implemented
@@ -150,6 +151,7 @@ sequenceDiagram
 | Component | Responsibility and current state |
 | --- | --- |
 | Phase 1 detection | Synthetic data, deterministic R1–R5 detection, alert validation, case grouping, and approved-rule enforcement are implemented. The engine is not yet attached to an application service. |
+| Local identity | Compose imports the local Keycloak realm with the six SRS human roles and a public OIDC client using PKCE. Application login, route authorization, user assignment, and the agent service identity are still pending. |
 | Agent registry | `config/agents.yaml` assigns exactly five roles, versioned prompts, skills, fixed specialist delegation, and tool allowlists. The loader accepts only approved prompt/skill documents and calculates content hashes. |
 | Deep Agents runtime | Lead and four specialists are constructed with per-role model-visible tools. Harness settings exclude filesystem/execution, summarization, todo-planning, and general-purpose-agent capabilities; runtime middleware also rejects out-of-role tool calls. |
 | Planning | Structured planning covers the four fixed specialists. The plan is checked for PII and stored before lead execution. SQLite is only a local foundation; production persistence and audit integration remain. |

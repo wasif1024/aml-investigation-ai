@@ -7,100 +7,12 @@ end-to-end production system.
 
 ## Context and trust boundaries
 
-```mermaid
-flowchart TB
-    subgraph people["Human workflow — planned"]
-        staff["Case owners and reviewers"]
-        portal["Dashboard and review screens<br/>not implemented"]
-        api["Authenticated application API<br/>not implemented"]
-        staff --> portal --> api
-    end
+[![Current AML Investigation AI architecture](architecture.svg)](architecture.svg)
 
-    subgraph platform["Case platform — integration pending"]
-        keycloak["Keycloak 26<br/>local realm · six SRS roles"]
-        cases["Case, assignment, approval<br/>and governance services<br/>not implemented"]
-        postgres[("PostgreSQL<br/>container available; app adapter pending")]
-        portal -. "OIDC login" .-> keycloak
-        keycloak -. "identity tokens" .-> api
-        api -. "application requests" .-> cases
-        cases -. "operational records" .-> postgres
-    end
-
-    subgraph phase1["Phase 1 — implemented"]
-        synthetic["Synthetic data and ground-truth generator"]
-        detect["Deterministic R1–R5 detection"]
-        group["Alert validation and case grouping"]
-        synthetic --> detect --> group
-    end
-    group -. "case-service integration pending" .-> cases
-
-    subgraph runtime["Governed agent runtime — foundation"]
-        orchestrator["Run entry point<br/>application wiring pending"]
-        sanitize["Sanitize and delimit<br/>untrusted case content"]
-        planner["Structured plan generator"]
-        plancheck["Validate PII and exact<br/>specialist coverage"]
-        planstore[("SQLitePlanStore<br/>local persistence foundation")]
-        registry["Approved role, prompt,<br/>and preloaded skill registry"]
-        lead["Deep Agents lead<br/>get_case · submit_draft · task"]
-        specialists["Four fixed specialists<br/>transactions · profile · network · narrative"]
-        guard["Per-role tool allowlist<br/>and PII middleware"]
-
-        orchestrator --> sanitize --> planner
-        planner --> plancheck --> planstore
-        planstore -->|"commit before MCP use"| lead
-        registry --> lead
-        registry --> specialists
-        lead -->|"task; lead only"| specialists
-        specialists --> lead
-        lead --> guard
-        specialists --> guard
-    end
-    cases -. "case/run context" .-> orchestrator
-
-    subgraph external["Protected external boundaries"]
-        model["Anthropic Claude<br/>tokenized inputs only"]
-        mcp["FastMCP gateway<br/>JWT verification · seven strict tools"]
-        issuer["Runtime JWT issuer<br/>not implemented"]
-        backend["ToolBackend adapter<br/>application connection pending"]
-        audit["Hashed tool audit events<br/>production sink pending"]
-        tracing["LangSmith<br/>optional · disabled by default"]
-    end
-
-    planner -->|"sanitized brief"| model
-    model -->|"typed plan"| plancheck
-    guard -->|"model calls"| model
-    model -->|"response checked before use"| guard
-    guard -->|"case-scoped tool calls"| mcp
-    orchestrator -. "run claims/token pending" .-> issuer
-    issuer -. "runtime token" .-> mcp
-    mcp -. "backend protocol; adapter pending" .-> backend
-    backend -. "operational reads and draft write" .-> cases
-    backend -. "case data" .-> mcp
-    mcp -. "hash-only event interface" .-> audit
-    guard -. "redact before export, when enabled" .-> tracing
-
-    subgraph evaluation["Evaluation — isolated from agents"]
-        harness["M1 synthetic evaluation gate<br/>implemented"]
-        truth[("Synthetic ground truth<br/>never exposed to agents")]
-        harness -. "evaluation only" .-> truth
-    end
-
-    classDef implemented fill:#e8f4ea,stroke:#27824b,color:#173b24
-    classDef planned fill:#f4f5f6,stroke:#7a8288,stroke-dasharray:5 5,color:#30363b
-    classDef boundary fill:#e8f3f5,stroke:#167c8c,color:#173b46
-    classDef externalNode fill:#fff5e5,stroke:#b6802c,color:#463418
-    class synthetic,detect,group,orchestrator,sanitize,planner,plancheck,planstore,lead,specialists,guard implemented
-    class keycloak,postgres implemented
-    class staff,portal,api,cases,backend,audit planned
-    class mcp boundary
-    class model,tracing externalNode
-    class harness,truth implemented
-```
-
-Dashed connections identify interfaces or integrations that do not yet exist. In
-particular, the current Phase 1 engine is not wired to the case platform; the MCP gateway
-has no application-backed `ToolBackend` or JWT issuer; and the local plan store is not the
-production encrypted persistence layer.
+The diagram distinguishes implemented foundations from pending application integrations.
+Dashed connections identify interfaces that do not yet exist. In particular, Phase 1 is
+not wired to the case platform; the MCP gateway has no application-backed `ToolBackend` or
+JWT issuer; and the local plan store is not a production encrypted persistence layer.
 
 ## Investigation execution order
 

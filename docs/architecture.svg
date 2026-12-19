@@ -1,0 +1,246 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1800 1280" role="img" aria-labelledby="title description">
+  <title id="title">AML Investigation AI current system architecture</title>
+  <desc id="description">Local development architecture showing human roles, Keycloak, planned application services, implemented detection and agent foundations, the MCP gateway, local persistence, optional external model services, and GitHub CI. Implemented foundations are green, pending integrations are dashed gray, and external services are amber.</desc>
+  <defs>
+    <marker id="arrow-blue" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
+      <path d="M0,0 L10,5 L0,10 Z" fill="#365b78"/>
+    </marker>
+    <marker id="arrow-gray" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
+      <path d="M0,0 L10,5 L0,10 Z" fill="#788797"/>
+    </marker>
+    <marker id="arrow-amber" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
+      <path d="M0,0 L10,5 L0,10 Z" fill="#b5761c"/>
+    </marker>
+    <style>
+      text { font-family: Inter, "Segoe UI", Arial, sans-serif; fill: #18324b; }
+      .title { font-size: 30px; font-weight: 700; letter-spacing: 1px; }
+      .subtitle { font-size: 16px; fill: #526579; }
+      .zone-title { font-size: 15px; font-weight: 700; letter-spacing: .7px; }
+      .card-title { font-size: 17px; font-weight: 700; }
+      .body { font-size: 14px; fill: #334b61; }
+      .small { font-size: 12px; fill: #53677a; }
+      .tiny { font-size: 11px; fill: #53677a; }
+      .implemented { fill: #f0f8f3; stroke: #2e8059; stroke-width: 2; }
+      .planned { fill: #f8fafc; stroke: #778798; stroke-width: 2; stroke-dasharray: 8 6; }
+      .external { fill: #fff7e9; stroke: #b5761c; stroke-width: 2; }
+      .neutral { fill: #ffffff; stroke: #b7c4d0; stroke-width: 1.5; }
+      .boundary { fill: #f7fafc; stroke: #3a7895; stroke-width: 2.5; stroke-dasharray: 9 7; }
+      .flow { fill: none; stroke: #365b78; stroke-width: 2.5; marker-end: url(#arrow-blue); }
+      .pending-flow { fill: none; stroke: #788797; stroke-width: 2.5; stroke-dasharray: 8 6; marker-end: url(#arrow-gray); }
+      .external-flow { fill: none; stroke: #b5761c; stroke-width: 2.5; marker-end: url(#arrow-amber); }
+      .pill-text { font-size: 11px; font-weight: 700; letter-spacing: .4px; }
+    </style>
+  </defs>
+
+  <rect width="1800" height="1280" fill="#f3f6fa"/>
+  <text class="title" x="42" y="52">AML INVESTIGATION AI</text>
+  <text class="subtitle" x="44" y="82">Current implementation view · local development · synthetic data · no application cloud deployment</text>
+
+  <g aria-label="Diagram legend">
+    <rect x="1045" y="33" width="18" height="18" rx="4" fill="#f0f8f3" stroke="#2e8059" stroke-width="2"/>
+    <text class="small" x="1072" y="47">Implemented foundation</text>
+    <rect x="1265" y="33" width="18" height="18" rx="4" fill="#f8fafc" stroke="#778798" stroke-width="2" stroke-dasharray="5 4"/>
+    <text class="small" x="1292" y="47">Planned / not integrated</text>
+    <rect x="1515" y="33" width="18" height="18" rx="4" fill="#fff7e9" stroke="#b5761c" stroke-width="2"/>
+    <text class="small" x="1542" y="47">External service</text>
+  </g>
+
+  <rect class="boundary" x="270" y="145" width="1215" height="795" rx="22"/>
+  <rect x="300" y="132" width="440" height="30" rx="8" fill="#f3f6fa"/>
+  <text class="zone-title" x="310" y="153">LOCAL DEVELOPER HOST / DOCKER COMPOSE</text>
+  <text class="small" x="1120" y="176">Services bind to localhost</text>
+
+  <g aria-label="Human users">
+    <rect class="neutral" x="35" y="235" width="205" height="275" rx="14"/>
+    <text class="card-title" x="53" y="266">Human roles</text>
+    <text class="small" x="53" y="289">Roles in local Keycloak realm</text>
+    <line x1="53" y1="302" x2="220" y2="302" stroke="#d7e0e8"/>
+    <text class="body" x="53" y="327">L1 investigator</text>
+    <text class="body" x="53" y="354">L2 senior investigator</text>
+    <text class="body" x="53" y="381">MLRO</text>
+    <text class="body" x="53" y="408">Governance officer</text>
+    <text class="body" x="53" y="435">Platform admin</text>
+    <text class="body" x="53" y="462">Auditor</text>
+    <text class="tiny" x="53" y="489">Application screens are planned</text>
+  </g>
+
+  <g aria-label="Local secret configuration">
+    <rect class="implemented" x="35" y="540" width="205" height="180" rx="14"/>
+    <text class="card-title" x="53" y="571">Local setup</text>
+    <text class="body" x="53" y="599">.env · mode 0600</text>
+    <text class="body" x="53" y="625">Ignored by Git</text>
+    <text class="body" x="53" y="651">No cloud vault</text>
+    <text class="small" x="53" y="684">Secrets stay on this machine</text>
+  </g>
+
+  <g aria-label="External model and tracing services">
+    <rect class="external" x="1530" y="235" width="235" height="190" rx="14"/>
+    <text class="card-title" x="1550" y="270">Anthropic Claude</text>
+    <text class="small" x="1550" y="296">External API · optional</text>
+    <line x1="1550" y1="309" x2="1745" y2="309" stroke="#ead7b7"/>
+    <text class="body" x="1550" y="337">Tokenized identifiers</text>
+    <text class="body" x="1550" y="362">Masked account numbers</text>
+    <text class="small" x="1550" y="397">Local app may make outbound calls</text>
+
+    <rect class="external" x="1530" y="465" width="235" height="155" rx="14"/>
+    <text class="card-title" x="1550" y="500">LangSmith</text>
+    <text class="small" x="1550" y="526">Optional tracing service</text>
+    <line x1="1550" y1="539" x2="1745" y2="539" stroke="#ead7b7"/>
+    <text class="body" x="1550" y="567">Disabled by default</text>
+    <text class="body" x="1550" y="592">Redact before export</text>
+  </g>
+
+  <g aria-label="System flows">
+    <path class="flow" d="M240 265 H258 V190 H755 V220"/>
+    <text class="tiny" x="438" y="184">Browser / case workspace</text>
+    <path class="flow" d="M550 300 H580"/>
+    <text class="tiny" x="548" y="286">OIDC</text>
+    <path class="pending-flow" d="M925 300 H970"/>
+    <text class="tiny" x="931" y="286">API</text>
+    <path class="pending-flow" d="M500 420 V395 H1030 V375"/>
+    <text class="tiny" x="690" y="389">Detection-to-case adapter pending</text>
+    <path class="pending-flow" d="M1260 375 V405 H1110 V420"/>
+    <text class="tiny" x="1130" y="400">Run orchestration pending</text>
+    <path class="pending-flow" d="M820 655 V675 H475 V690"/>
+    <path class="flow" d="M985 655 V690"/>
+    <path class="pending-flow" d="M645 790 H675"/>
+    <path class="external-flow" d="M1425 505 L1530 335"/>
+    <text class="tiny" x="1445" y="416">Guarded model call</text>
+    <path d="M1530 365 L1425 545" fill="none" stroke="#b5761c" stroke-width="2.2" stroke-dasharray="5 5" marker-end="url(#arrow-amber)"/>
+    <path d="M1420 620 L1530 555" fill="none" stroke="#9a6a9d" stroke-width="2.2" stroke-dasharray="7 5" marker-end="url(#arrow-amber)"/>
+    <text class="tiny" x="1438" y="602">Redacted traces only</text>
+  </g>
+
+  <g aria-label="Identity and application plane">
+    <rect class="implemented" x="300" y="220" width="250" height="155" rx="13"/>
+    <rect x="316" y="236" width="88" height="21" rx="10" fill="#d8eee1"/>
+    <text class="pill-text" x="328" y="251" fill="#236b49">IMPLEMENTED</text>
+    <text class="card-title" x="316" y="282">Keycloak 26</text>
+    <text class="body" x="316" y="307">aml-local realm</text>
+    <text class="body" x="316" y="331">Six SRS human roles</text>
+    <text class="small" x="316" y="355">aml-dashboard · PKCE S256</text>
+
+    <rect class="planned" x="580" y="220" width="345" height="155" rx="13"/>
+    <rect x="596" y="236" width="90" height="21" rx="10" fill="#e8edf2"/>
+    <text class="pill-text" x="608" y="251">PLANNED</text>
+    <text class="card-title" x="596" y="282">Web UI + application API</text>
+    <text class="body" x="596" y="309">Dashboard and authenticated routes</text>
+    <text class="body" x="596" y="334">OIDC login wiring not implemented</text>
+    <text class="small" x="596" y="357">No user-facing application yet</text>
+
+    <rect class="planned" x="970" y="220" width="485" height="155" rx="13"/>
+    <rect x="986" y="236" width="90" height="21" rx="10" fill="#e8edf2"/>
+    <text class="pill-text" x="998" y="251">PLANNED</text>
+    <text class="card-title" x="986" y="282">Case workflow services</text>
+    <text class="body" x="986" y="309">Cases · assignment · approvals · governance</text>
+    <text class="body" x="986" y="334">Human disposition and review remain required</text>
+    <text class="small" x="986" y="357">Service layer not implemented</text>
+  </g>
+
+  <g aria-label="Detection and governed agent foundations">
+    <rect class="implemented" x="300" y="420" width="345" height="235" rx="13"/>
+    <rect x="316" y="436" width="88" height="21" rx="10" fill="#d8eee1"/>
+    <text class="pill-text" x="328" y="451">IMPLEMENTED</text>
+    <text class="card-title" x="316" y="483">Phase 1 detection</text>
+    <text class="body" x="316" y="512">Seeded synthetic data</text>
+    <text class="body" x="316" y="538">Deterministic rules R1-R5</text>
+    <text class="body" x="316" y="564">Alert validation + case grouping</text>
+    <line x1="316" y1="578" x2="625" y2="578" stroke="#c9ded1"/>
+    <text class="small" x="316" y="601">M1 CI gate: 100% precision/recall</text>
+    <text class="small" x="316" y="625">Not yet connected to case services</text>
+
+    <rect class="implemented" x="665" y="420" width="790" height="235" rx="13"/>
+    <rect x="681" y="436" width="88" height="21" rx="10" fill="#d8eee1"/>
+    <text class="pill-text" x="693" y="451">FOUNDATION</text>
+    <text class="card-title" x="786" y="452">Governed Deep Agents runtime</text>
+
+    <rect class="neutral" x="690" y="472" width="210" height="142" rx="10"/>
+    <text class="card-title" x="706" y="499">Plan + registry</text>
+    <text class="small" x="706" y="524">Structured plan</text>
+    <text class="small" x="706" y="546">Approved prompts / skills</text>
+    <text class="small" x="706" y="568">PII-checked before use</text>
+    <text class="small" x="706" y="590">Persist before MCP calls</text>
+
+    <rect class="neutral" x="920" y="472" width="250" height="142" rx="10"/>
+    <text class="card-title" x="936" y="499">Agents</text>
+    <text class="small" x="936" y="524">Lead + four fixed specialists</text>
+    <text class="small" x="936" y="546">Lead-only task delegation</text>
+    <text class="small" x="936" y="568">No filesystem / shell tools</text>
+    <text class="small" x="936" y="590">Application run wiring pending</text>
+
+    <rect class="neutral" x="1190" y="472" width="245" height="142" rx="10"/>
+    <text class="card-title" x="1206" y="499">Privacy + tool guards</text>
+    <text class="small" x="1206" y="524">Per-role tool allowlists</text>
+    <text class="small" x="1206" y="546">PII and injection boundaries</text>
+    <text class="small" x="1206" y="568">Sanitize tool/model results</text>
+    <text class="small" x="1206" y="590">JWT issuer pending</text>
+
+    <path class="flow" d="M900 543 H920"/>
+    <path class="flow" d="M1170 543 H1190"/>
+  </g>
+
+  <g aria-label="MCP gateway and persistence">
+    <rect class="implemented" x="300" y="690" width="345" height="190" rx="13"/>
+    <rect x="316" y="706" width="88" height="21" rx="10" fill="#d8eee1"/>
+    <text class="pill-text" x="328" y="721">FOUNDATION</text>
+    <text class="card-title" x="316" y="753">FastMCP gateway</text>
+    <text class="body" x="316" y="780">Seven strict case-scoped tools</text>
+    <text class="body" x="316" y="805">JWT, role, and case-scope checks</text>
+    <text class="small" x="316" y="831">ToolBackend adapter pending</text>
+    <text class="small" x="316" y="854">No application data connection</text>
+
+    <rect class="implemented" x="675" y="690" width="780" height="190" rx="13"/>
+    <text class="card-title" x="695" y="721">Local persistence and audit foundations</text>
+
+    <rect class="neutral" x="695" y="740" width="220" height="118" rx="9"/>
+    <text class="card-title" x="711" y="767">PostgreSQL 17</text>
+    <text class="small" x="711" y="791">Compose container available</text>
+    <text class="small" x="711" y="814">Application adapter pending</text>
+    <text class="tiny" x="711" y="838">Port 5434 · localhost only</text>
+
+    <rect class="neutral" x="930" y="740" width="220" height="118" rx="9"/>
+    <text class="card-title" x="946" y="767">SQLitePlanStore</text>
+    <text class="small" x="946" y="791">Local file-backed plan store</text>
+    <text class="small" x="946" y="814">Production persistence pending</text>
+    <text class="tiny" x="946" y="838">Plan commit before MCP use</text>
+
+    <rect class="neutral" x="1165" y="740" width="270" height="118" rx="9"/>
+    <text class="card-title" x="1181" y="767">Hash-chain audit</text>
+    <text class="small" x="1181" y="791">Audit library implemented</text>
+    <text class="small" x="1181" y="814">Durable production sink pending</text>
+    <text class="tiny" x="1181" y="838">Gateway emits hash-only events</text>
+
+    <text class="tiny" x="1002" y="681">Plan commit</text>
+  </g>
+
+  <g aria-label="CI pipeline">
+    <rect x="35" y="990" width="1730" height="225" rx="18" fill="#eaf0f6" stroke="#9aabba" stroke-width="1.5"/>
+    <text class="zone-title" x="58" y="1023">SOURCE CONTROL / CI · PACKAGE RELEASE ONLY · NO APPLICATION DEPLOYMENT</text>
+
+    <rect class="neutral" x="60" y="1045" width="260" height="115" rx="11"/>
+    <text class="card-title" x="80" y="1075">GitHub repository</text>
+    <text class="body" x="80" y="1102">Pull request / main push</text>
+    <text class="small" x="80" y="1132">Review-before-merge workflow</text>
+
+    <rect class="neutral" x="365" y="1045" width="600" height="115" rx="11"/>
+    <text class="card-title" x="385" y="1075">Quality gate · make check</text>
+    <text class="body" x="385" y="1102">Format · lint · local secret hygiene · tests · deterministic M1 evaluation</text>
+    <text class="small" x="385" y="1132">Ground truth is used only by the offline evaluation path</text>
+
+    <rect class="neutral" x="1010" y="1045" width="300" height="115" rx="11"/>
+    <text class="card-title" x="1030" y="1075">Build Phase 1 package</text>
+    <text class="body" x="1030" y="1102">Wheel + source distribution</text>
+    <text class="small" x="1030" y="1132">CI artifact; no service deployment</text>
+
+    <rect class="neutral" x="1355" y="1045" width="380" height="115" rx="11"/>
+    <text class="card-title" x="1375" y="1075">GitHub Release</text>
+    <text class="body" x="1375" y="1102">Versioned Phase 1 package</text>
+    <text class="small" x="1375" y="1132">No cloud runtime is configured</text>
+
+    <path class="flow" d="M320 1102 H365"/>
+    <path class="flow" d="M965 1102 H1010"/>
+    <path class="flow" d="M1310 1102 H1355"/>
+  </g>
+
+  <text class="small" x="42" y="1245">Current scope: synthetic investigations and local foundations. The UI, case services, application authorization, runtime token issuer, and data adapters are not yet integrated.</text>
+</svg>

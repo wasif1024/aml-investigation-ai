@@ -58,6 +58,16 @@ class Case:
 
 
 @dataclass(frozen=True)
+class CaseEvidence:
+    case_id: str
+    state: str
+    customer: Customer
+    accounts: tuple[Account, ...]
+    alerts: tuple[Alert, ...]
+    transactions: tuple[Transaction, ...]
+
+
+@dataclass(frozen=True)
 class Dataset:
     seed: int
     customers: tuple[Customer, ...]

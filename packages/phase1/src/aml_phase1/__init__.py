@@ -1,10 +1,11 @@
 from .audit import AuditEntry, HashChainedAuditLog
 from .dataset import generate_dataset, generate_evaluation_fixture
-from .detection import DetectionEngine, load_rules, validate_dataset
+from .detection import DetectionEngine, load_rules, project_case_evidence, validate_dataset
 from .models import (
     Account,
     Alert,
     Case,
+    CaseEvidence,
     Customer,
     Dataset,
     EvaluationFixture,
@@ -17,6 +18,7 @@ __all__ = [
     "Alert",
     "AuditEntry",
     "Case",
+    "CaseEvidence",
     "Customer",
     "Dataset",
     "DetectionEngine",
@@ -27,5 +29,6 @@ __all__ = [
     "generate_dataset",
     "generate_evaluation_fixture",
     "load_rules",
+    "project_case_evidence",
     "validate_dataset",
 ]

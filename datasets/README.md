@@ -14,6 +14,10 @@ customers, accounts, and transactions but no ground-truth labels. The default se
 The offline-only `generate_evaluation_fixture` function returns an `EvaluationFixture` that
 contains both the operational dataset and ground-truth labels for M1 scoring.
 
+[`project_case_evidence`](../packages/phase1/src/aml_phase1/detection.py) can derive a
+`CaseEvidence` view containing only a case's linked alerts, accounts, and evidence
+transactions. It rejects missing or cross-case references.
+
 The generator covers 15 months of fictional activity, including planted R1-R5 typologies,
 near-misses, and an intentionally hostile transaction memo for prompt-injection testing.
 That memo is part of the generated transaction data; it is not itself a ground-truth label.
@@ -38,7 +42,8 @@ Evaluation can run draft rules without approving or changing them.
 
 Ground truth is used by the offline M1 evaluator, not by an integrated agent or MCP
 application path; those application adapters are not implemented yet. Do not pass an
-`EvaluationFixture` to an agent or MCP tool. The operational `Dataset` excludes labels but
-is not, by itself, a runtime-safe payload: it is not case-scoped, PII-protected, or sanitized
-for untrusted memo text. Future adapters must build case-scoped inputs from operational
-records, apply the privacy controls, and test that labels cannot reach agent/tool inputs.
+`EvaluationFixture` to an agent or MCP tool. `CaseEvidence` is case-scoped and excludes
+labels, but it contains raw customer identifiers and untrusted memo text; it is not
+model-safe by itself. Any future application adapter must pass it through the run-scoped
+privacy controls before it can reach an agent/tool input, and tests must verify that
+ground-truth labels cannot reach those inputs.

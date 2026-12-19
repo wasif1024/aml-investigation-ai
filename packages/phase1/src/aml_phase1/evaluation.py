@@ -4,9 +4,9 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
-from .dataset import generate_dataset
+from .dataset import generate_evaluation_fixture
 from .detection import DetectionEngine, load_rules
-from .models import Alert, Dataset, GroundTruth
+from .models import Alert, Dataset, EvaluationFixture, GroundTruth
 
 type CaseKey = tuple[str, str, str]
 
@@ -66,7 +66,7 @@ def _case_label(key: CaseKey) -> str:
 
 
 def _validate_ground_truth(
-    dataset: Dataset, known_typologies: set[str]
+    dataset: Dataset, ground_truth: tuple[GroundTruth, ...], known_typologies: set[str]
 ) -> tuple[dict[CaseKey, GroundTruth], dict[CaseKey, GroundTruth]]:
     if not known_typologies:
         raise ValueError("M1 evaluation requires configured rule typologies")
@@ -77,7 +77,7 @@ def _validate_ground_truth(
     near_misses: dict[CaseKey, GroundTruth] = {}
     all_keys: set[CaseKey] = set()
 
-    for truth in dataset.ground_truth:
+    for truth in ground_truth:
         if truth.typology not in known_typologies:
             raise ValueError(f"Ground truth uses unknown typology: {truth.typology}")
         if customer_by_account.get(truth.account_id) != truth.customer_id:
@@ -112,10 +112,13 @@ def _validate_ground_truth(
 
 
 def evaluate_m1(
-    dataset: Dataset,
+    fixture: EvaluationFixture,
     alerts: Iterable[Alert],
     rules: Iterable[Mapping[str, object]],
 ) -> M1EvaluationReport:
+    if not isinstance(fixture, EvaluationFixture):
+        raise TypeError("M1 evaluation requires an EvaluationFixture")
+    dataset = fixture.dataset
     rule_typologies: dict[str, str] = {}
     for rule in rules:
         rule_id = rule.get("id")
@@ -126,7 +129,9 @@ def evaluate_m1(
             raise ValueError(f"Duplicate evaluation rule id: {rule_id}")
         rule_typologies[rule_id] = typology
 
-    positives, near_misses = _validate_ground_truth(dataset, set(rule_typologies.values()))
+    positives, near_misses = _validate_ground_truth(
+        dataset, fixture.ground_truth, set(rule_typologies.values())
+    )
     alert_results = tuple(alerts)
     matched_positives: set[CaseKey] = set()
     matched_alerts = 0
@@ -182,11 +187,11 @@ def main() -> int:
     parser.add_argument("--rules", type=Path, default=Path("config/detection-rules.yaml"))
     args = parser.parse_args()
 
-    dataset = generate_dataset(args.seed)
+    fixture = generate_evaluation_fixture(args.seed)
     rules = load_rules(args.rules)
     # Draft rules can be evaluated on synthetic data without changing their approval status.
-    alerts = DetectionEngine(rules, require_approved=False).detect(dataset)
-    report = evaluate_m1(dataset, alerts, rules)
+    alerts = DetectionEngine(rules, require_approved=False).detect(fixture.dataset)
+    report = evaluate_m1(fixture, alerts, rules)
     print(json.dumps(report.as_dict(), indent=2, sort_keys=True))
     return 0 if report.passed else 1
 

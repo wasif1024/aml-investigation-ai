@@ -63,4 +63,9 @@ class Dataset:
     customers: tuple[Customer, ...]
     accounts: tuple[Account, ...]
     transactions: tuple[Transaction, ...]
+
+
+@dataclass(frozen=True)
+class EvaluationFixture:
+    dataset: Dataset
     ground_truth: tuple[GroundTruth, ...]

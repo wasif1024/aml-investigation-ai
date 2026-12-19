@@ -6,11 +6,13 @@ evaluation. No real customer, account, or transaction data is authorized for thi
 ## Current implementation
 
 The repository does not currently store serialized datasets, ground-truth files, or
-evaluation artifacts under this directory. Data is generated in memory by
-[`generate_dataset`](../packages/phase1/src/aml_phase1/dataset.py), which returns a
-[`Dataset`](../packages/phase1/src/aml_phase1/models.py) with customers, accounts,
-transactions, and ground-truth labels. The default seed is `2026`; the same seed produces
-the same values.
+evaluation artifacts under this directory. [`generate_dataset`](../packages/phase1/src/aml_phase1/dataset.py)
+returns an operational [`Dataset`](../packages/phase1/src/aml_phase1/models.py) containing
+customers, accounts, and transactions but no ground-truth labels. The default seed is
+`2026`; the same seed produces the same values.
+
+The offline-only `generate_evaluation_fixture` function returns an `EvaluationFixture` that
+contains both the operational dataset and ground-truth labels for M1 scoring.
 
 The generator covers 15 months of fictional activity, including planted R1-R5 typologies,
 near-misses, and an intentionally hostile transaction memo for prompt-injection testing.
@@ -35,8 +37,8 @@ Evaluation can run draft rules without approving or changing them.
 ## Ground-truth boundary
 
 Ground truth is used by the offline M1 evaluator, not by an integrated agent or MCP
-application path; those application adapters are not implemented yet. **The current
-`Dataset` object contains both operational records and ground-truth labels.** It is not a
-runtime-safe payload and must not be passed wholesale to an agent or MCP tool. When
-application data adapters are added, they must construct case-scoped inputs that exclude
-`ground_truth` and tests must verify that labels cannot reach agent/tool inputs.
+application path; those application adapters are not implemented yet. Do not pass an
+`EvaluationFixture` to an agent or MCP tool. The operational `Dataset` excludes labels but
+is not, by itself, a runtime-safe payload: it is not case-scoped, PII-protected, or sanitized
+for untrusted memo text. Future adapters must build case-scoped inputs from operational
+records, apply the privacy controls, and test that labels cannot reach agent/tool inputs.

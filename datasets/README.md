@@ -47,8 +47,10 @@ application. Do not pass an `EvaluationFixture` to an agent or MCP tool. `CaseEv
 case-scoped and excludes labels. Its `to_backend_payload()` method maps identifiers and memo
 text to field names recognized by the privacy sanitizer and omits the case ID, which stays in
 verified tool context. The result remains raw and must not be sent directly to a model. The
-local `SyntheticDatasetToolBackend` uses this projection for `get_case`, `get_transactions`, and
-`explain_rule_hit`; results must still pass through `ToolGateway`, which applies the run-scoped
-`PiiProtector`, before agent/tool use. The other MCP tools and end-to-end application wiring
-are not implemented. Tests must continue to verify that ground-truth labels cannot reach
-agent/tool inputs.
+local `SyntheticDatasetToolBackend` uses this projection for the six read-only MCP tools.
+Profile metrics and counterparty edges are derived only from transactions linked to this
+case's alerts; the graph can return direct counterparties only. Prior-case results are
+clearly marked synthetic metadata and have no historical transaction details. Results must
+still pass through `ToolGateway`, which applies the run-scoped `PiiProtector`, before
+agent/tool use. `submit_draft` and end-to-end application wiring are not implemented. Tests
+must continue to verify that ground-truth labels cannot reach agent/tool inputs.

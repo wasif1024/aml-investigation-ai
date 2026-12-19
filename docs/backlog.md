@@ -24,8 +24,8 @@ are rejected, and the controlled synthetic set meets 100% precision and recall.
 The governed runtime foundation is implemented. The allowlist, approved prompt/skill loader,
 plan-before-tools helper, privacy guards, and JWT MCP server have tests, but Phase 2 is not
 complete until all seven application-backed tools, token issuance, run controls, and
-end-to-end behavior are integrated. The local synthetic backend currently implements the
-read-only `get_case`, `get_transactions`, and `explain_rule_hit` slice.
+end-to-end behavior are integrated. The local synthetic backend implements six read-only
+tools; `submit_draft` remains unimplemented.
 
 - [ ] MCP gateway with seven case-scoped tools (SRS 5.2, 5.3; NFR-07, NFR-12; review 3, 5, 6)
 - [ ] Spending caps per run and for the project, before the first real call; adapt WindOps `shared/claude` (NFR-04)

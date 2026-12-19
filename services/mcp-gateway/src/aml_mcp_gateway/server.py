@@ -88,7 +88,7 @@ def create_mcp_server(gateway: ToolGateway, auth: JWTVerifier) -> FastMCP:
 
     @server.tool
     async def get_customer_profile(customer_id: str, ctx: Context) -> dict[str, Any]:
-        """Return the tokenized risk profile for the current case's customer."""
+        """Return an activity summary from transactions linked to current case alerts."""
         return await gateway.invoke(
             _identity_from_context(), "get_customer_profile", {"customer_id": customer_id}
         )
@@ -97,7 +97,7 @@ def create_mcp_server(gateway: ToolGateway, auth: JWTVerifier) -> FastMCP:
     async def get_counterparty_graph(
         customer_id: str, ctx: Context, depth: int = 1
     ) -> dict[str, Any]:
-        """Return a case-scoped counterparty graph, at most two edges deep."""
+        """Return direct case-scoped counterparties and the depth available from evidence."""
         return await gateway.invoke(
             _identity_from_context(),
             "get_counterparty_graph",
@@ -106,7 +106,7 @@ def create_mcp_server(gateway: ToolGateway, auth: JWTVerifier) -> FastMCP:
 
     @server.tool
     async def search_prior_cases(customer_id: str, ctx: Context) -> dict[str, Any]:
-        """Return closed prior cases for the current case's customer only."""
+        """Return synthetic closed-case metadata for the current case's customer."""
         return await gateway.invoke(
             _identity_from_context(), "search_prior_cases", {"customer_id": customer_id}
         )

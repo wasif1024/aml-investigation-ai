@@ -1,13 +1,29 @@
 from collections.abc import Callable, Iterable, Mapping
-from datetime import date
+from dataclasses import dataclass
+from datetime import date, timedelta
 from typing import Any
 
 from aml_contracts.privacy import PiiProtector
-from aml_phase1 import Alert, Case, CaseEvidence, Dataset, project_case_evidence, validate_dataset
+from aml_phase1 import (
+    Alert,
+    Case,
+    CaseEvidence,
+    Dataset,
+    Transaction,
+    project_case_evidence,
+    validate_dataset,
+)
 
 from .gateway import ToolContext
 
 _PAGE_SIZE = 200
+
+
+@dataclass(frozen=True)
+class _SyntheticPriorCase:
+    case_id: str
+    customer_id: str
+    closed_at: date
 
 
 class SyntheticDatasetToolBackend:
@@ -47,6 +63,8 @@ class SyntheticDatasetToolBackend:
                         f"Case alert {alert.id} has no matching rule definition and version"
                     )
 
+        self._prior_cases_by_customer = self._seed_prior_cases()
+
     async def execute(
         self, tool_name: str, context: ToolContext, arguments: Mapping[str, Any]
     ) -> Mapping[str, Any]:
@@ -54,12 +72,26 @@ class SyntheticDatasetToolBackend:
         if evidence is None:
             raise LookupError("No synthetic evidence exists for the authenticated case")
 
+        if tool_name in {
+            "get_transactions",
+            "get_customer_profile",
+            "get_counterparty_graph",
+            "search_prior_cases",
+        }:
+            self._validate_customer_token(evidence, context, arguments)
+
         if tool_name == "get_case":
             return evidence.to_backend_payload()
         if tool_name == "get_transactions":
-            return self._get_transactions(evidence, context, arguments)
+            return self._get_transactions(evidence, arguments)
         if tool_name == "explain_rule_hit":
             return self._explain_rule_hit(evidence, arguments)
+        if tool_name == "get_customer_profile":
+            return self._get_customer_profile(evidence)
+        if tool_name == "get_counterparty_graph":
+            return self._get_counterparty_graph(evidence, arguments)
+        if tool_name == "search_prior_cases":
+            return self._search_prior_cases(evidence)
         raise NotImplementedError(f"Synthetic backend does not implement {tool_name!r}")
 
     async def customer_belongs_to_case(
@@ -78,16 +110,8 @@ class SyntheticDatasetToolBackend:
     def _get_transactions(
         self,
         evidence: CaseEvidence,
-        context: ToolContext,
         arguments: Mapping[str, Any],
     ) -> Mapping[str, Any]:
-        customer_token = arguments.get("customer_id")
-        if not isinstance(customer_token, str):
-            raise TypeError("A run-scoped customer token is required")
-        expected_token = self._pii_for_run(context.run_id).token(evidence.customer.id, "CUSTOMER")
-        if customer_token != expected_token:
-            raise PermissionError("Requested customer is outside the authenticated case")
-
         start_date = date.fromisoformat(str(arguments["start_date"]))
         end_date = date.fromisoformat(str(arguments["end_date"]))
         if end_date < start_date or (end_date - start_date).days > 180:
@@ -139,3 +163,112 @@ class SyntheticDatasetToolBackend:
             },
             "evidence": cited_transactions,
         }
+
+    def _get_customer_profile(self, evidence: CaseEvidence) -> Mapping[str, Any]:
+        transactions = evidence.transactions
+        deposits = [item for item in transactions if item.direction == "deposit"]
+        outflows = [item for item in transactions if item.direction == "outflow"]
+        return {
+            "customer_id": evidence.customer.id,
+            "jurisdiction": evidence.customer.jurisdiction,
+            "account_count": len(evidence.accounts),
+            "alert_count": len(evidence.alerts),
+            "transaction_summary": {
+                "transaction_count": len(transactions),
+                "deposit_count": len(deposits),
+                "outflow_count": len(outflows),
+                "deposit_amount_minor": sum(item.amount_minor for item in deposits),
+                "outflow_amount_minor": sum(item.amount_minor for item in outflows),
+                "evidence_ids": [item.id for item in transactions],
+            },
+            "activity_period": {
+                "start": min(item.timestamp for item in transactions).isoformat()
+                if transactions
+                else None,
+                "end": max(item.timestamp for item in transactions).isoformat()
+                if transactions
+                else None,
+            },
+            "limitations": [
+                "Profile metrics include only transactions linked to alerts in this case."
+            ],
+        }
+
+    def _get_counterparty_graph(
+        self, evidence: CaseEvidence, arguments: Mapping[str, Any]
+    ) -> Mapping[str, Any]:
+        depth = arguments["depth"]
+        counterparties: dict[str, list[Transaction]] = {}
+        for transaction in evidence.transactions:
+            counterparties.setdefault(transaction.counterparty_id, []).append(transaction)
+
+        results = []
+        for counterparty_id, transactions in sorted(counterparties.items()):
+            deposits = [item for item in transactions if item.direction == "deposit"]
+            outflows = [item for item in transactions if item.direction == "outflow"]
+            results.append(
+                {
+                    "counterparty_id": counterparty_id,
+                    "transaction_count": len(transactions),
+                    "inflow_amount_minor": sum(item.amount_minor for item in deposits),
+                    "outflow_amount_minor": sum(item.amount_minor for item in outflows),
+                    "evidence_ids": [item.id for item in transactions],
+                }
+            )
+
+        return {
+            "customer_id": evidence.customer.id,
+            "requested_depth": depth,
+            "returned_depth": 1 if results else 0,
+            "counterparties": results,
+            "limitations": [
+                "Only direct counterparties are available from case-linked transactions."
+            ],
+        }
+
+    def _search_prior_cases(self, evidence: CaseEvidence) -> Mapping[str, Any]:
+        prior_cases = self._prior_cases_by_customer.get(evidence.customer.id, ())
+        return {
+            "customer_id": evidence.customer.id,
+            "cases": [
+                {
+                    "prior_case_id": prior_case.case_id,
+                    "customer_id": prior_case.customer_id,
+                    "closed_at": prior_case.closed_at.isoformat(),
+                    "state": "Closed",
+                    "source": "synthetic_demo_seed",
+                    "evidence_ids": [prior_case.case_id],
+                }
+                for prior_case in prior_cases
+            ],
+            "total": len(prior_cases),
+            "limitations": [
+                "Prior cases are synthetic demonstration metadata without historical transaction details."
+            ],
+        }
+
+    def _seed_prior_cases(self) -> dict[str, tuple[_SyntheticPriorCase, ...]]:
+        seeded: dict[str, tuple[_SyntheticPriorCase, ...]] = {}
+        for index, (_, evidence) in enumerate(sorted(self._evidence_by_case.items()), start=1):
+            first_alert_date = min(alert.detected_at.date() for alert in evidence.alerts)
+            seeded[evidence.customer.id] = (
+                _SyntheticPriorCase(
+                    case_id=f"HIST-CASE-{index:04d}",
+                    customer_id=evidence.customer.id,
+                    closed_at=first_alert_date - timedelta(days=365),
+                ),
+            )
+        return seeded
+
+    def _validate_customer_token(
+        self,
+        evidence: CaseEvidence,
+        context: ToolContext,
+        arguments: Mapping[str, Any],
+    ) -> None:
+        customer_token = arguments.get("customer_id")
+        if not isinstance(customer_token, str):
+            raise TypeError("A run-scoped customer token is required")
+        expected_token = self._pii_for_run(context.run_id).token(evidence.customer.id, "CUSTOMER")
+        if customer_token != expected_token:
+            raise PermissionError("Requested customer is outside the authenticated case")

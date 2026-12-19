@@ -24,9 +24,11 @@ The MCP server exposes strict Pydantic input schemas and verifies JWTs using con
 JWKS, issuer, audience, and the `aml:investigate` scope. Runtime identity and case scope are
 read from verified token claims. `SyntheticDatasetToolBackend` implements the read-only
 `get_case`, `get_transactions`, and `explain_rule_hit` tools against case-scoped projections
-of the label-free synthetic dataset. The gateway still sanitizes each result with the
-run-scoped `PiiProtector`. The remaining four tools, token issuer, and end-to-end run wiring
-are not connected; this local adapter is not a production data source.
+of the label-free synthetic dataset. It also implements `get_customer_profile`,
+`get_counterparty_graph`, and `search_prior_cases`; profile and graph results are restricted
+to linked alert evidence, and prior cases are marked synthetic metadata. The gateway still
+sanitizes each result with the run-scoped `PiiProtector`. `submit_draft`, token issuer, and
+end-to-end run wiring are not connected; this local adapter is not a production data source.
 
 ## Approved prompts and skills
 
@@ -73,8 +75,7 @@ operations; enabling tracing through some other LangSmith client bypasses these 
 
 ## Not yet delivered
 
-- Production token issuance, the remaining four MCP tool implementations, and end-to-end
-  run wiring.
+- Production token issuance, `submit_draft`, and end-to-end run wiring.
 - Spend caps, per-run limits, citation validation, a rehearsal model, human approval, and
   run-resume behavior.
 - Production persistence/encryption and audit integration for plans and traces.

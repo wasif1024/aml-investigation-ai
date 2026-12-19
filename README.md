@@ -48,9 +48,10 @@ test users are seeded. The application UI/API and case services are not part of 
 | --- | --- |
 | `apps/` | Dashboard, API, agent runtime |
 | `services/` | Detection engine, case, approval, governance, audit, MCP gateway |
+| `packages/phase1/` | Synthetic generator, deterministic detection, and M1 evaluation |
 | `packages/contracts/` | MCP tool allowlists and run-scoped privacy contracts |
 | `config/`, `skills/` | Detection thresholds; approved agent prompts and preloaded skills |
-| `datasets/` | Data generator, ground truth, evaluations |
+| `datasets/` | Synthetic-data documentation and the ground-truth boundary |
 | `docs/` | Requirements, architecture, governance scope, reviews and backlog |
 
 The project aims to align with ISO/IEC 42001 practices. It claims no certification or conformity.

@@ -14,7 +14,7 @@ Every SRS requirement, by the phase that delivers it. "Review" numbers refer to 
 - [x] AUD-01 Hash-chained audit log, moved from phase 3 because DET-05 and AGT-08 must log refusals; adapt WindOps `audit-service` (review 11)
 - [x] NFR-08 Local-only secret hygiene: ignored/private `.env`, value-free template, and automated checks
 - [x] NFR-14 CI, including the deterministic Phase 1 evaluation
-- [ ] Governance scope document (SRS 8.1)
+- [x] Initial governance scope draft (SRS 8.1; governance review and approval pending)
 
 **Gate M1:** EV-01 passes in CI: every planted typology is detected, all planted near-misses
 are rejected, and the controlled synthetic set meets 100% precision and recall.

@@ -11,7 +11,7 @@ Every SRS requirement, by the phase that delivers it. "Review" numbers refer to 
 - [x] DET-04 Group alerts into cases
 - [x] DET-05 Approved rule versions only
 - [x] AUD-01 Hash-chained audit log, moved from phase 3 because DET-05 and AGT-08 must log refusals; adapt WindOps `audit-service` (review 11)
-- [ ] NFR-08 Secrets
+- [x] NFR-08 Local-only secret hygiene: ignored/private `.env`, value-free template, and automated checks
 - [x] NFR-14 CI, including the deterministic Phase 1 evaluation
 - [ ] Governance scope document (SRS 8.1)
 

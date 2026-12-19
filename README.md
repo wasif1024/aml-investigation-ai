@@ -14,6 +14,7 @@ application backend, and there is no user-facing dashboard.
 - [SRS review](docs/srs-review.md): what to fix before building
 - [Backlog](docs/backlog.md): every requirement, by phase
 - [Agent runtime foundation](docs/agent-runtime.md): roles, prompts/skills, tool boundaries, planning and privacy
+- [Local secrets](docs/local-secrets.md): local-only secret handling and checks
 - [CI/CD architecture](docs/cicd.md): quality gates and release pipeline
 
 ## System architecture
@@ -87,7 +88,8 @@ flowchart TB
 Needs Docker, uv and make.
 
 ```bash
-cp .env.example .env   # then set the two passwords
+cp .env.example .env   # then set the local passwords
+chmod 600 .env
 make up                # PostgreSQL on localhost:5434, Keycloak on localhost:8180
 make check             # formatting, linting and tests
 ```

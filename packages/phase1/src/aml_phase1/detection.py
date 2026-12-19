@@ -55,7 +55,7 @@ def project_case_evidence(dataset: Dataset, case: Case, alerts: Iterable[Alert])
         if not isinstance(alert, Alert):
             raise TypeError("Case evidence projection accepts Alert records only")
         if alert.id in alerts_by_id:
-            raise ValueError("Dataset contains duplicate alert IDs")
+            raise ValueError("Alert input contains duplicate alert IDs")
         alerts_by_id[alert.id] = alert
 
     if any(alert_id not in alerts_by_id for alert_id in case.alert_ids):
@@ -135,12 +135,12 @@ class DetectionEngine:
             grouped[alert.customer_id].append(alert)
         return tuple(
             Case(
-                id=f"CASE-{customer_id}",
+                id=f"CASE-{index:04d}",
                 customer_id=customer_id,
                 state="New",
                 alert_ids=[alert.id for alert in customer_alerts],
             )
-            for customer_id, customer_alerts in sorted(grouped.items())
+            for index, (customer_id, customer_alerts) in enumerate(sorted(grouped.items()), start=1)
         )
 
     def _base_alert(
@@ -156,7 +156,7 @@ class DetectionEngine:
         if detected_at is None:
             raise ValueError("Detection evidence cannot be empty")
         return Alert(
-            id=f"ALERT-{rule['id']}-{account_id}",
+            id=f"ALERT-{rule['id']}-{evidence_tuple[0]}",
             customer_id=account.customer_id,
             account_id=account_id,
             rule_id=rule["id"],

@@ -9,6 +9,8 @@ from .models import Alert, Case, Dataset, Transaction
 
 
 def validate_dataset(dataset: Dataset) -> None:
+    if not isinstance(dataset, Dataset):
+        raise TypeError("Detection requires an operational Dataset without evaluation labels")
     customer_ids = {customer.id for customer in dataset.customers}
     account_ids = {account.id for account in dataset.accounts}
     for account in dataset.accounts:

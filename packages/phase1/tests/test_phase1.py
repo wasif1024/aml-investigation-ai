@@ -1,4 +1,5 @@
 from dataclasses import replace
+from typing import cast
 
 import pytest
 from aml_phase1 import (
@@ -7,7 +8,9 @@ from aml_phase1 import (
     generate_dataset,
     load_rules,
 )
+from aml_phase1.dataset import generate_evaluation_fixture
 from aml_phase1.detection import DetectionEngine, approved_rules, validate_dataset
+from aml_phase1.models import Dataset
 
 
 def _approved_rules():
@@ -23,6 +26,17 @@ def test_dataset_is_deterministic_and_covers_15_months():
     assert len(first.transactions) > 100
     assert min(tx.timestamp for tx in first.transactions).year == 2025
     assert max(tx.timestamp for tx in first.transactions).year == 2026
+
+
+def test_operational_dataset_excludes_labels_and_rejects_evaluation_fixture():
+    dataset = generate_dataset(2026)
+    fixture = generate_evaluation_fixture(2026)
+
+    assert dataset == fixture.dataset
+    assert fixture == generate_evaluation_fixture(2026)
+    assert not hasattr(dataset, "ground_truth")
+    with pytest.raises(TypeError, match="operational Dataset"):
+        DetectionEngine(_approved_rules()).detect(cast(Dataset, fixture))
 
 
 def test_ingestion_rejects_unknown_accounts_and_negative_cents():

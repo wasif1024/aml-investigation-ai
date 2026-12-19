@@ -1,10 +1,22 @@
 import random
 from datetime import datetime, timedelta
 
-from .models import Account, Customer, Dataset, GroundTruth, Transaction
+from .models import Account, Customer, Dataset, EvaluationFixture, GroundTruth, Transaction
 
 
 def generate_dataset(seed: int = 2026) -> Dataset:
+    """Generate operational synthetic data without evaluation labels."""
+    dataset, _ = _generate_dataset_parts(seed)
+    return dataset
+
+
+def generate_evaluation_fixture(seed: int = 2026) -> EvaluationFixture:
+    """Generate the offline-only dataset and its ground-truth labels."""
+    dataset, ground_truth = _generate_dataset_parts(seed)
+    return EvaluationFixture(dataset, ground_truth)
+
+
+def _generate_dataset_parts(seed: int) -> tuple[Dataset, tuple[GroundTruth, ...]]:
     rng = random.Random(seed)
     start = datetime(2025, 1, 1)
     end = datetime(2026, 3, 31)
@@ -193,4 +205,5 @@ def generate_dataset(seed: int = 2026) -> Dataset:
 
     # Sort so exact output is stable across runs.
     transactions.sort(key=lambda tx: (tx.timestamp, tx.id))
-    return Dataset(seed, customers, accounts, tuple(transactions), tuple(planted))
+    dataset = Dataset(seed, customers, accounts, tuple(transactions))
+    return dataset, tuple(planted)

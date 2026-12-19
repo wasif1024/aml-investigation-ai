@@ -5,7 +5,7 @@ from pathlib import Path
 
 import yaml
 
-from .models import Alert, Case, Dataset, Transaction
+from .models import Alert, Case, CaseEvidence, Dataset, Transaction
 
 
 def validate_dataset(dataset: Dataset) -> None:
@@ -27,6 +27,73 @@ def validate_dataset(dataset: Dataset) -> None:
             raise ValueError(f"Transaction {tx.id} has negative cents")
         if tx.direction not in {"deposit", "outflow"}:
             raise ValueError(f"Transaction {tx.id} has invalid direction")
+
+
+def project_case_evidence(dataset: Dataset, case: Case, alerts: Iterable[Alert]) -> CaseEvidence:
+    validate_dataset(dataset)
+    if not isinstance(case, Case):
+        raise TypeError("Case evidence projection requires a Case")
+    if not case.id or not case.customer_id or not case.alert_ids:
+        raise ValueError("Case evidence projection requires a case ID, customer, and alerts")
+    if len(case.alert_ids) != len(set(case.alert_ids)):
+        raise ValueError("Case contains duplicate alert IDs")
+
+    customer_by_id = {customer.id: customer for customer in dataset.customers}
+    account_by_id = {account.id: account for account in dataset.accounts}
+    transaction_by_id = {transaction.id: transaction for transaction in dataset.transactions}
+    if len(customer_by_id) != len(dataset.customers):
+        raise ValueError("Dataset contains duplicate customer IDs")
+    if len(account_by_id) != len(dataset.accounts):
+        raise ValueError("Dataset contains duplicate account IDs")
+
+    customer = customer_by_id.get(case.customer_id)
+    if customer is None:
+        raise ValueError("Case references an unknown customer")
+
+    alerts_by_id: dict[str, Alert] = {}
+    for alert in alerts:
+        if not isinstance(alert, Alert):
+            raise TypeError("Case evidence projection accepts Alert records only")
+        if alert.id in alerts_by_id:
+            raise ValueError("Dataset contains duplicate alert IDs")
+        alerts_by_id[alert.id] = alert
+
+    if any(alert_id not in alerts_by_id for alert_id in case.alert_ids):
+        raise ValueError("Case references an unknown alert")
+    case_alerts = tuple(alerts_by_id[alert_id] for alert_id in case.alert_ids)
+
+    account_ids: set[str] = set()
+    transaction_ids: set[str] = set()
+    for alert in case_alerts:
+        if alert.customer_id != case.customer_id:
+            raise ValueError("Case contains an alert for a different customer")
+        account = account_by_id.get(alert.account_id)
+        if account is None or account.customer_id != case.customer_id:
+            raise ValueError("Case alert references an account outside the case customer")
+        if not alert.evidence_ids or len(alert.evidence_ids) != len(set(alert.evidence_ids)):
+            raise ValueError("Case alert must contain unique evidence transaction IDs")
+
+        account_ids.add(alert.account_id)
+        for transaction_id in alert.evidence_ids:
+            transaction = transaction_by_id.get(transaction_id)
+            if (
+                transaction is None
+                or transaction.account_id != alert.account_id
+                or transaction.customer_id != case.customer_id
+            ):
+                raise ValueError("Case alert references evidence outside its account")
+            transaction_ids.add(transaction_id)
+
+    return CaseEvidence(
+        case_id=case.id,
+        state=case.state,
+        customer=customer,
+        accounts=tuple(account_by_id[account_id] for account_id in sorted(account_ids)),
+        alerts=case_alerts,
+        transactions=tuple(
+            transaction for transaction in dataset.transactions if transaction.id in transaction_ids
+        ),
+    )
 
 
 def load_rules(path: str | Path) -> tuple[dict, ...]:

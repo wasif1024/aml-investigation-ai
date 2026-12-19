@@ -20,13 +20,13 @@ agents:
     skills:
       - transaction-analysis
   customer_profile_analyst:
-    prompt: config/prompts/customer_profile_analyst/v1.md
+    prompt: config/prompts/customer_profile_analyst/v2.md
     tools:
       - get_customer_profile
     skills:
       - customer-profile-review
   network_analyst:
-    prompt: config/prompts/network_analyst/v1.md
+    prompt: config/prompts/network_analyst/v2.md
     tools:
       - get_counterparty_graph
       - search_prior_cases

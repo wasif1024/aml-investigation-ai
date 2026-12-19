@@ -434,6 +434,93 @@ def test_synthetic_backend_filters_transactions_and_returns_cited_rule_evidence(
     protector.assert_clean(explanation)
 
 
+def test_synthetic_backend_returns_limited_profile_graph_and_prior_cases() -> None:
+    dataset, alerts, cases, protector, _, gateway = _synthetic_gateway()
+    case = next(case for case in cases if case.customer_id == "C001")
+    evidence = project_case_evidence(dataset, case, alerts)
+    customer_token = protector.token(case.customer_id, "CUSTOMER")
+
+    profile = asyncio.run(
+        gateway.invoke(
+            AgentIdentity("customer_profile_analyst", "run-1", case.id),
+            "get_customer_profile",
+            {"customer_id": customer_token},
+        )
+    )
+    graph = asyncio.run(
+        gateway.invoke(
+            AgentIdentity("network_analyst", "run-1", case.id),
+            "get_counterparty_graph",
+            {"customer_id": customer_token, "depth": 2},
+        )
+    )
+    prior_cases = asyncio.run(
+        gateway.invoke(
+            AgentIdentity("network_analyst", "run-1", case.id),
+            "search_prior_cases",
+            {"customer_id": customer_token},
+        )
+    )
+
+    assert profile["customer_id"] == customer_token
+    assert profile["transaction_summary"]["transaction_count"] == len(evidence.transactions)
+    assert profile["transaction_summary"]["deposit_amount_minor"] == sum(
+        transaction.amount_minor
+        for transaction in evidence.transactions
+        if transaction.direction == "deposit"
+    )
+    assert profile["transaction_summary"]["outflow_amount_minor"] == sum(
+        transaction.amount_minor
+        for transaction in evidence.transactions
+        if transaction.direction == "outflow"
+    )
+    assert set(profile["transaction_summary"]["evidence_ids"]) == {
+        transaction.id for transaction in evidence.transactions
+    }
+    assert "only transactions linked to alerts" in profile["limitations"][0]
+    assert graph["requested_depth"] == 2
+    assert graph["returned_depth"] == 1
+    expected_counterparty_tokens = {
+        protector.token(transaction.counterparty_id, "COUNTERPARTY")
+        for transaction in evidence.transactions
+    }
+    assert {item["counterparty_id"] for item in graph["counterparties"]} == (
+        expected_counterparty_tokens
+    )
+    for counterparty in graph["counterparties"]:
+        linked_transactions = [
+            transaction
+            for transaction in evidence.transactions
+            if protector.token(transaction.counterparty_id, "COUNTERPARTY")
+            == counterparty["counterparty_id"]
+        ]
+        assert counterparty["transaction_count"] == len(linked_transactions)
+        assert set(counterparty["evidence_ids"]) == {
+            transaction.id for transaction in linked_transactions
+        }
+        assert counterparty["inflow_amount_minor"] == sum(
+            transaction.amount_minor
+            for transaction in linked_transactions
+            if transaction.direction == "deposit"
+        )
+        assert counterparty["outflow_amount_minor"] == sum(
+            transaction.amount_minor
+            for transaction in linked_transactions
+            if transaction.direction == "outflow"
+        )
+    assert prior_cases["total"] == 1
+    assert prior_cases["cases"][0]["state"] == "Closed"
+    assert prior_cases["cases"][0]["source"] == "synthetic_demo_seed"
+    assert prior_cases["cases"][0]["evidence_ids"] == [prior_cases["cases"][0]["prior_case_id"]]
+    assert prior_cases["cases"][0]["closed_at"] < min(
+        alert.detected_at.date().isoformat() for alert in evidence.alerts
+    )
+    assert "without historical transaction details" in prior_cases["limitations"][0]
+    protector.assert_clean(profile)
+    protector.assert_clean(graph)
+    protector.assert_clean(prior_cases)
+
+
 def test_synthetic_backend_refuses_cross_case_and_unimplemented_tools() -> None:
     _, alerts, cases, protector, audit, gateway = _synthetic_gateway()
     case, other_case = cases[:2]
@@ -463,9 +550,23 @@ def test_synthetic_backend_refuses_cross_case_and_unimplemented_tools() -> None:
     with pytest.raises(NotImplementedError, match="does not implement"):
         asyncio.run(
             gateway.invoke(
-                AgentIdentity("customer_profile_analyst", "run-1", case.id),
-                "get_customer_profile",
-                {"customer_id": protector.token(case.customer_id, "CUSTOMER")},
+                AgentIdentity("lead", "run-1", case.id),
+                "submit_draft",
+                {
+                    "case_id": case.id,
+                    "draft": {
+                        "summary": "Review is complete.",
+                        "claims": [
+                            {
+                                "statement": "The case includes linked transaction evidence.",
+                                "evidence_ids": [alerts[0].evidence_ids[0]],
+                            }
+                        ],
+                        "recommendation": "request_information",
+                        "confidence": "low",
+                        "limitations": [],
+                    },
+                },
             )
         )
 

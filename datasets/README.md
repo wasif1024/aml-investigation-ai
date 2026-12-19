@@ -16,7 +16,8 @@ contains both the operational dataset and ground-truth labels for M1 scoring.
 
 [`project_case_evidence`](../packages/phase1/src/aml_phase1/detection.py) can derive a
 `CaseEvidence` view containing only a case's linked alerts, accounts, and evidence
-transactions. It rejects missing or cross-case references.
+transactions. It rejects missing or cross-case references. Generated case IDs are opaque
+sequence IDs; alert IDs reference transaction IDs rather than embedding account IDs.
 
 The generator covers 15 months of fictional activity, including planted R1-R5 typologies,
 near-misses, and an intentionally hostile transaction memo for prompt-injection testing.
@@ -43,7 +44,9 @@ Evaluation can run draft rules without approving or changing them.
 Ground truth is used by the offline M1 evaluator, not by an integrated agent or MCP
 application path; those application adapters are not implemented yet. Do not pass an
 `EvaluationFixture` to an agent or MCP tool. `CaseEvidence` is case-scoped and excludes
-labels, but it contains raw customer identifiers and untrusted memo text; it is not
-model-safe by itself. Any future application adapter must pass it through the run-scoped
-privacy controls before it can reach an agent/tool input, and tests must verify that
-ground-truth labels cannot reach those inputs.
+labels. Its `to_backend_payload()` method maps identifiers and memo text to field names
+recognized by the privacy sanitizer and omits the case ID, which stays in verified tool
+context. The result remains raw and must not be sent directly to a model. An application
+adapter must return it through `ToolGateway` (which applies the run-scoped `PiiProtector`)
+before agent/tool use; that adapter is not wired yet. Tests must continue to verify that
+ground-truth labels cannot reach agent/tool inputs.

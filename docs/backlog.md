@@ -3,7 +3,8 @@
 Every SRS requirement, by the phase that delivers it. "Review" numbers refer to [srs-review.md](srs-review.md).
 
 ## Phase 1, weeks 1-2: foundation and data
-- [ ] NFR-16 One-command setup, with a Keycloak realm and the six roles (NFR-06)
+- [x] Local infrastructure bootstrap imports the Keycloak realm with the six SRS roles (NFR-06)
+- [ ] NFR-16 One-command setup starts the full application stack; current `make up` starts local infrastructure only
 - [x] Seeded data generator with ground truth, near-misses and injection memos (SRS 6.1; review 1, 10)
 - [x] DET-01 Ingest and validate
 - [x] DET-02 Rules R1 to R5 in Python (NFR-01, NFR-05)

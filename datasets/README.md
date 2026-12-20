@@ -52,5 +52,7 @@ Profile metrics and counterparty edges are derived only from transactions linked
 case's alerts; the graph can return direct counterparties only. Prior-case results are
 clearly marked synthetic metadata and have no historical transaction details. Results must
 still pass through `ToolGateway`, which applies the run-scoped `PiiProtector`, before
-agent/tool use. `submit_draft` and end-to-end application wiring are not implemented. Tests
-must continue to verify that ground-truth labels cannot reach agent/tool inputs.
+agent/tool use. `submit_draft` requires an injected persistent store and saves a
+case-citation-checked, sanitized draft as `Pending review`; human review and end-to-end
+application wiring are not implemented. Tests must continue to verify that ground-truth
+labels cannot reach agent/tool inputs.

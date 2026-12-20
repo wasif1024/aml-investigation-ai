@@ -24,10 +24,11 @@ are rejected, and the controlled synthetic set meets 100% precision and recall.
 The governed runtime foundation is implemented. The allowlist, approved prompt/skill loader,
 plan-before-tools helper, privacy guards, and JWT MCP server have tests, but Phase 2 is not
 complete until all seven application-backed tools, token issuance, run controls, and
-end-to-end behavior are integrated. The local synthetic backend implements six read-only
-tools; `submit_draft` remains unimplemented.
+end-to-end behavior are integrated. The local synthetic backend implements all seven tools
+when configured with a persistent draft store; reviewer workflow and application wiring
+remain incomplete.
 
-- [ ] MCP gateway with seven case-scoped tools (SRS 5.2, 5.3; NFR-07, NFR-12; review 3, 5, 6)
+- [x] MCP gateway with seven case-scoped tools (local synthetic adapter; SRS 5.2, 5.3; NFR-07, NFR-12; review 3, 5, 6)
 - [ ] Spending caps per run and for the project, before the first real call; adapt WindOps `shared/claude` (NFR-04)
 - [ ] Free rehearsal mode with a scripted model; adapt WindOps ADR 0021 and 0027
 - [x] Deep Agents restricted to the allowlist, with a test (review 2)
@@ -36,10 +37,10 @@ tools; `submit_draft` remains unimplemented.
 - [ ] AGT-01 Owner starts a run
 - [x] AGT-02 Stored plan foundation; persist before invoking the lead
 - [ ] AGT-03 Delegation, with data only through MCP
-- [ ] AGT-04 Citation validator (EV-03, EV-04; review 8)
+- [ ] AGT-04 Citation validator (basic evidence-ID membership is checked on submit; full EV-03/EV-04 claim validation remains)
 - [ ] AGT-05 Recommendation, confidence, limitations
 - [ ] AGT-06 Run limits (NFR-11)
-- [ ] AGT-08 Agents stop at Pending review
+- [ ] AGT-08 Agents stop at Pending review (draft status is persisted; runtime stop enforcement remains)
 - [ ] GOV-01 Approved models only
 - [x] GOV-02 Approved prompts and preloaded skills only
 - [ ] NFR-09 Only tokenized data reaches Claude (review 6)

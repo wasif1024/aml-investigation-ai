@@ -10,5 +10,7 @@ still passes through `ToolGateway` for run-scoped PII tokenization and untrusted
 delimiting. Rule metadata includes its configured status; the current demonstration rules
 are drafts, not approved production rules.
 
-`submit_draft`, token issuance, and end-to-end run wiring are not implemented. The adapter
-deliberately fails unsupported calls rather than returning placeholder data.
+Inject `SQLitePendingDraftStore` to enable `submit_draft`. It validates each claim's evidence
+IDs against the current case, sanitizes draft text, and stores one immutable draft per
+run/case with status `Pending review`. No reviewer API or UI is connected; token issuance,
+production persistence/encryption, and end-to-end run wiring remain incomplete.

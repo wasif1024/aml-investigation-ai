@@ -8,4 +8,6 @@ __pycache__/
 node_modules/
 .next/
 .DS_Store
+*.sqlite
+*.sqlite3
 datasets/**/output/

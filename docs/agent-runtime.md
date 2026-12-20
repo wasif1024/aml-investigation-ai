@@ -27,8 +27,10 @@ read from verified token claims. `SyntheticDatasetToolBackend` implements the re
 of the label-free synthetic dataset. It also implements `get_customer_profile`,
 `get_counterparty_graph`, and `search_prior_cases`; profile and graph results are restricted
 to linked alert evidence, and prior cases are marked synthetic metadata. The gateway still
-sanitizes each result with the run-scoped `PiiProtector`. `submit_draft`, token issuer, and
-end-to-end run wiring are not connected; this local adapter is not a production data source.
+sanitizes each result with the run-scoped `PiiProtector`. With an injected
+`SQLitePendingDraftStore`, `submit_draft` validates citation membership and stores a
+sanitized draft as `Pending review`. The reviewer API/UI, token issuer, and end-to-end run
+wiring are not connected; this local adapter is not a production data source.
 
 ## Approved prompts and skills
 
@@ -75,7 +77,7 @@ operations; enabling tracing through some other LangSmith client bypasses these 
 
 ## Not yet delivered
 
-- Production token issuance, `submit_draft`, and end-to-end run wiring.
+- Production token issuance, reviewer API/UI, and end-to-end run wiring.
 - Spend caps, per-run limits, citation validation, a rehearsal model, human approval, and
   run-resume behavior.
 - Production persistence/encryption and audit integration for plans and traces.

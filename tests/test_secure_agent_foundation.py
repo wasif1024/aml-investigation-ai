@@ -17,6 +17,7 @@ from aml_agent_runtime.middleware import PrivacyGuardMiddleware
 from aml_agent_runtime.tracing import redact_trace
 from aml_contracts.privacy import PiiProtector, PrivacyViolation
 from aml_contracts.tools import AGENT_TOOLS, ALL_TOOLS
+from aml_mcp_gateway.drafts import SQLitePendingDraftStore
 from aml_mcp_gateway.gateway import AgentIdentity, ToolDenied, ToolGateway
 from aml_mcp_gateway.server import create_mcp_server
 from aml_mcp_gateway.synthetic_backend import SyntheticDatasetToolBackend
@@ -322,14 +323,21 @@ def test_case_evidence_payload_is_sanitized_before_gateway_returns_it() -> None:
     protector.assert_clean(result)
 
 
-def _synthetic_gateway():
+def _synthetic_gateway(draft_store=None):
     dataset = generate_dataset(2026)
     rules = load_rules("config/detection-rules.yaml")
     engine = DetectionEngine(rules, require_approved=False)
     alerts = engine.detect(dataset)
     cases = engine.group_into_cases(alerts)
     protector = _protector()
-    backend = SyntheticDatasetToolBackend(dataset, cases, alerts, rules, lambda _: protector)
+    backend = SyntheticDatasetToolBackend(
+        dataset,
+        cases,
+        alerts,
+        rules,
+        lambda _: protector,
+        draft_store=draft_store,
+    )
     audit = _AuditSink()
     return (
         dataset,
@@ -547,7 +555,7 @@ def test_synthetic_backend_refuses_cross_case_and_unimplemented_tools() -> None:
                 {"alert_id": other_alert.id},
             )
         )
-    with pytest.raises(NotImplementedError, match="does not implement"):
+    with pytest.raises(RuntimeError, match="persistent pending-draft store"):
         asyncio.run(
             gateway.invoke(
                 AgentIdentity("lead", "run-1", case.id),
@@ -571,6 +579,119 @@ def test_synthetic_backend_refuses_cross_case_and_unimplemented_tools() -> None:
         )
 
     assert [event.status for event in audit.events] == ["refused", "refused", "failed"]
+
+
+def test_submit_draft_validates_citations_and_persists_sanitized_pending_review(
+    tmp_path,
+) -> None:
+    store_path = tmp_path / "drafts.sqlite"
+    store = SQLitePendingDraftStore(store_path)
+    _, alerts, cases, protector, audit, gateway = _synthetic_gateway(store)
+    case = next(case for case in cases if case.customer_id == "C001")
+    alert = next(alert for alert in alerts if alert.id in case.alert_ids)
+    transaction_id = alert.evidence_ids[0]
+    draft = {
+        "summary": "Contact alice@example.com about the review.",
+        "claims": [
+            {
+                "statement": "The cited transaction is linked to this alert.",
+                "evidence_ids": [alert.id, transaction_id],
+            }
+        ],
+        "recommendation": "request_information",
+        "confidence": "low",
+        "limitations": ["The evidence is limited to this case."],
+    }
+
+    result = asyncio.run(
+        gateway.invoke(
+            AgentIdentity("lead", "run-submit-1", case.id),
+            "submit_draft",
+            {"case_id": case.id, "draft": draft},
+        )
+    )
+
+    saved = SQLitePendingDraftStore(store_path).get_pending("run-submit-1", case.id)
+    assert result["status"] == "Pending review"
+    assert result["case_id"] == case.id
+    assert saved is not None
+    assert saved.status == "Pending review"
+    assert saved.draft["claims"][0]["evidence_ids"] == [alert.id, transaction_id]
+    assert "alice@example.com" not in saved.draft["summary"]
+    assert "[EMAIL_" in saved.draft["summary"]
+    protector.assert_clean(saved.draft)
+    assert audit.events[-1].status == "success"
+    assert audit.events[-1].output_hash is not None
+
+
+def test_submit_draft_rejects_cross_case_citations_and_raw_case_identifiers(tmp_path) -> None:
+    store = SQLitePendingDraftStore(tmp_path / "drafts.sqlite")
+    _, alerts, cases, _, audit, gateway = _synthetic_gateway(store)
+    case, other_case = cases[:2]
+    current_alert = next(alert for alert in alerts if alert.id in case.alert_ids)
+    other_alert = next(alert for alert in alerts if alert.id in other_case.alert_ids)
+    base_draft = {
+        "summary": "Review is complete.",
+        "claims": [
+            {
+                "statement": "The case includes linked transaction evidence.",
+                "evidence_ids": [current_alert.evidence_ids[0]],
+            }
+        ],
+        "recommendation": "request_information",
+        "confidence": "low",
+        "limitations": [],
+    }
+
+    with pytest.raises(ToolDenied, match="outside this case"):
+        asyncio.run(
+            gateway.invoke(
+                AgentIdentity("lead", "run-invalid-citation", case.id),
+                "submit_draft",
+                {
+                    "case_id": case.id,
+                    "draft": {
+                        **base_draft,
+                        "claims": [
+                            {
+                                "statement": "This citation belongs to another case.",
+                                "evidence_ids": [other_alert.evidence_ids[0]],
+                            }
+                        ],
+                    },
+                },
+            )
+        )
+    with pytest.raises(ToolDenied, match="unredacted case identifier"):
+        asyncio.run(
+            gateway.invoke(
+                AgentIdentity("lead", "run-raw-identifier", case.id),
+                "submit_draft",
+                {
+                    "case_id": case.id,
+                    "draft": {
+                        **base_draft,
+                        "summary": f"Review {case.customer_id}.",
+                    },
+                },
+            )
+        )
+
+    assert store.get_pending("run-invalid-citation", case.id) is None
+    assert store.get_pending("run-raw-identifier", case.id) is None
+    assert [event.status for event in audit.events] == ["refused", "refused"]
+
+
+def test_sqlite_pending_draft_store_rejects_memory_and_duplicate_run(tmp_path) -> None:
+    with pytest.raises(ValueError, match="persistent"):
+        SQLitePendingDraftStore(":memory:")
+    store = SQLitePendingDraftStore(tmp_path / "drafts.sqlite")
+    draft = {"summary": "Stored safely.", "claims": []}
+
+    store.save_pending("run-1", "case-1", draft)
+
+    with pytest.raises(sqlite3.IntegrityError):
+        store.save_pending("run-1", "case-1", draft)
 
 
 def test_synthetic_backend_rejects_evaluation_fixtures() -> None:

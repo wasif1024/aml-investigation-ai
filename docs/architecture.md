@@ -11,8 +11,9 @@ end-to-end production system.
 
 The diagram distinguishes implemented foundations from pending application integrations.
 Dashed connections identify interfaces that do not yet exist. In particular, Phase 1 is
-not wired to the case platform; the MCP gateway has no application-backed `ToolBackend` or
-JWT issuer; and the local plan store is not a production encrypted persistence layer.
+not wired to the case platform; the MCP gateway has a local synthetic `ToolBackend` but no
+production application adapter or JWT issuer; and the local plan and draft stores are not
+production encrypted persistence layers.
 
 ## Investigation execution order
 
@@ -32,7 +33,8 @@ sequenceDiagram
     participant Specialist as Fixed specialist
     participant Guard as Tool/PII middleware
     participant MCP as JWT-protected MCP gateway
-    participant Backend as ToolBackend (not connected)
+    participant Backend as Synthetic ToolBackend
+    participant DraftStore as SQLite pending-draft store
     participant Reviewer as Human reviewer
 
     App->>Runtime: Start run with case-scoped brief
@@ -53,8 +55,12 @@ sequenceDiagram
     Specialist-->>Lead: Findings with evidence IDs
     Lead->>Guard: Submit cited draft
     Guard->>MCP: submit_draft (lead only)
-    MCP->>Backend: Validate and route draft
-    Backend-->>Reviewer: Pending human review (integration pending)
+    MCP->>Backend: Validate citations and sanitize draft
+    Backend->>DraftStore: Persist with Pending review status
+    DraftStore-->>Backend: Stored record
+    Backend-->>MCP: Pending review receipt
+    MCP-->>Guard: Sanitized receipt
+    Reviewer->>App: Review queue (not connected)
     Reviewer-->>App: Accept, edit, or reject (not implemented)
 ```
 
@@ -68,7 +74,7 @@ sequenceDiagram
 | Deep Agents runtime | Lead and four specialists are constructed with per-role model-visible tools. Harness settings exclude filesystem/execution, summarization, todo-planning, and general-purpose-agent capabilities; runtime middleware also rejects out-of-role tool calls. |
 | Planning | Structured planning covers the four fixed specialists. The plan is checked for PII and stored before lead execution. SQLite is only a local foundation; production persistence and audit integration remain. |
 | Privacy | Run-scoped HMAC tokenization, common-pattern redaction, untrusted-text delimiters, model-boundary checks, and tool-result sanitization are implemented. A secure run-key source and full production data inventory still need integration. |
-| MCP gateway | Seven strict tools, JWT verification, role/case/customer/alert scope checks, output sanitization, and hash-only audit events are implemented behind backend/audit interfaces. A local synthetic backend serves six read-only tools; draft submission, token issuance, and end-to-end application wiring remain. |
+| MCP gateway | Seven strict tools, JWT verification, role/case/customer/alert scope checks, output sanitization, and hash-only audit events are implemented behind backend/audit interfaces. The local synthetic backend serves all seven tools when given a persistent draft store; reviewer workflow, token issuance, and end-to-end application wiring remain. |
 | External model and traces | Model calls are guarded and should contain tokenized data only. LangSmith client creation is opt-in and provides redaction callbacks; tracing remains off until the complete application path is verified. |
 | Human workflow | Dashboard, authenticated API, assignment, approvals, and review screens are planned. Agents can only prepare a draft; a person remains responsible for disposition. |
 | Evaluation | The deterministic M1 gate verifies all five planted typologies and rejects all five planted near-misses at 100% precision and recall. The broader EV-01–EV-09 evaluation set is not implemented. Labels are consumed only by offline evaluation and are not exposed through the agent runtime or MCP tools. |

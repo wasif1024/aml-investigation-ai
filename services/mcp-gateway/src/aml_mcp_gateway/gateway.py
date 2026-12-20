@@ -164,11 +164,15 @@ class ToolGateway:
                 status = "refused"
                 raise ToolDenied("Tool arguments failed case-scope validation") from error
 
-            result = await self._backend.execute(
-                tool_name,
-                ToolContext(identity.agent_name, identity.run_id, identity.case_id),
-                arguments.model_dump(mode="json"),
-            )
+            try:
+                result = await self._backend.execute(
+                    tool_name,
+                    ToolContext(identity.agent_name, identity.run_id, identity.case_id),
+                    arguments.model_dump(mode="json"),
+                )
+            except ToolDenied:
+                status = "refused"
+                raise
             if not isinstance(result, Mapping):
                 raise TypeError("Tool backend must return a JSON object")
             safe_result = self._pii_for_run(identity.run_id).sanitize_payload(dict(result))

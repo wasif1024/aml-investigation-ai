@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import Any
 
-from aml_contracts.privacy import PiiProtector
+from aml_contracts.privacy import PiiProtector, PrivacyViolation
 from aml_phase1 import (
     Alert,
     Case,
@@ -14,7 +14,8 @@ from aml_phase1 import (
     validate_dataset,
 )
 
-from .gateway import ToolContext
+from .drafts import PendingDraftStore
+from .gateway import InvestigationDraft, ToolContext, ToolDenied
 
 _PAGE_SIZE = 200
 
@@ -27,7 +28,7 @@ class _SyntheticPriorCase:
 
 
 class SyntheticDatasetToolBackend:
-    """Read-only MCP backend over case-scoped projections of synthetic data."""
+    """Local synthetic MCP backend with case-scoped reads and optional pending drafts."""
 
     def __init__(
         self,
@@ -36,10 +37,12 @@ class SyntheticDatasetToolBackend:
         alerts: Iterable[Alert],
         rules: Iterable[Mapping[str, Any]],
         pii_for_run: Callable[[str], PiiProtector],
+        draft_store: PendingDraftStore | None = None,
     ) -> None:
         validate_dataset(dataset)
         alert_records = tuple(alerts)
         self._pii_for_run = pii_for_run
+        self._draft_store = draft_store
         self._evidence_by_case: dict[str, CaseEvidence] = {}
         for case in cases:
             if case.id in self._evidence_by_case:
@@ -92,6 +95,8 @@ class SyntheticDatasetToolBackend:
             return self._get_counterparty_graph(evidence, arguments)
         if tool_name == "search_prior_cases":
             return self._search_prior_cases(evidence)
+        if tool_name == "submit_draft":
+            return self._submit_draft(evidence, context, arguments)
         raise NotImplementedError(f"Synthetic backend does not implement {tool_name!r}")
 
     async def customer_belongs_to_case(
@@ -245,6 +250,64 @@ class SyntheticDatasetToolBackend:
             "limitations": [
                 "Prior cases are synthetic demonstration metadata without historical transaction details."
             ],
+        }
+
+    def _submit_draft(
+        self,
+        evidence: CaseEvidence,
+        context: ToolContext,
+        arguments: Mapping[str, Any],
+    ) -> Mapping[str, Any]:
+        if self._draft_store is None:
+            raise RuntimeError("A persistent pending-draft store must be configured")
+        if arguments.get("case_id") != context.case_id:
+            raise ToolDenied("Requested case is outside this agent run")
+
+        draft = InvestigationDraft.model_validate(arguments["draft"])
+        prior_case_ids = {
+            prior_case.case_id
+            for prior_case in self._prior_cases_by_customer.get(evidence.customer.id, ())
+        }
+        valid_evidence_ids = {
+            *(transaction.id for transaction in evidence.transactions),
+            *(alert.id for alert in evidence.alerts),
+            *prior_case_ids,
+        }
+        raw_identifiers = {
+            evidence.customer.id,
+            evidence.customer.name,
+            *(account.id for account in evidence.accounts),
+            *(transaction.counterparty_id for transaction in evidence.transactions),
+        }
+        narrative = (
+            draft.summary,
+            *(claim.statement for claim in draft.claims),
+            *draft.limitations,
+        )
+        for text in narrative:
+            normalized_text = text.casefold()
+            if any(value.casefold() in normalized_text for value in raw_identifiers if value):
+                raise ToolDenied("Draft text contains an unredacted case identifier")
+        for claim in draft.claims:
+            if len(claim.evidence_ids) != len(set(claim.evidence_ids)):
+                raise ToolDenied("Draft claim contains duplicate evidence citations")
+            if not set(claim.evidence_ids) <= valid_evidence_ids:
+                raise ToolDenied("Draft claim cites evidence outside this case")
+
+        protector = self._pii_for_run(context.run_id)
+        safe_draft = protector.sanitize_payload(draft.model_dump(mode="json"))
+        if not isinstance(safe_draft, dict):
+            raise TypeError("Sanitized draft must be a JSON object")
+        try:
+            protector.assert_clean(safe_draft)
+        except PrivacyViolation as error:
+            raise ToolDenied("Draft contains unredacted personal data") from error
+
+        record = self._draft_store.save_pending(context.run_id, context.case_id, safe_draft)
+        return {
+            "case_id": record.case_id,
+            "status": record.status,
+            "submitted_at": record.submitted_at,
         }
 
     def _seed_prior_cases(self) -> dict[str, tuple[_SyntheticPriorCase, ...]]:

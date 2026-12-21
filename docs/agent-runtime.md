@@ -29,7 +29,9 @@ of the label-free synthetic dataset. It also implements `get_customer_profile`,
 to linked alert evidence, and prior cases are marked synthetic metadata. The gateway still
 sanitizes each result with the run-scoped `PiiProtector`. With an injected
 `SQLitePendingDraftStore`, `submit_draft` validates citation membership and stores a
-sanitized draft as `Pending review`. The reviewer API/UI, token issuer, and end-to-end run
+sanitized draft as `Pending review`. Once the lead receives that status, runtime middleware
+ends the agent graph before another model or tool call; submission cannot share a model
+tool-call batch with other tools. The reviewer API/UI, token issuer, and end-to-end run
 wiring are not connected; this local adapter is not a production data source.
 
 ## Approved prompts and skills

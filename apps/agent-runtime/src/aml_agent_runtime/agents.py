@@ -10,7 +10,11 @@ from deepagents import (
     register_harness_profile,
 )
 
-from .middleware import PrivacyGuardMiddleware, ToolAccessMiddleware
+from .middleware import (
+    PendingReviewStopMiddleware,
+    PrivacyGuardMiddleware,
+    ToolAccessMiddleware,
+)
 from .registry import AgentRegistry
 
 FILESYSTEM_TOOLS = frozenset(
@@ -67,13 +71,22 @@ def build_deep_agent_team(
         )
 
     lead = registry.agents["lead"]
+    lead_tools = []
+    for tool_name in sorted(lead.tools):
+        tool = tools_by_name[tool_name]
+        if tool_name == "submit_draft":
+            # A direct-return tool ends the agent loop after the submission result.
+            tool = tool.model_copy(update={"return_direct": True})
+        lead_tools.append(tool)
+
     return create_deep_agent(
         model=model,
-        tools=[tools_by_name[tool] for tool in sorted(lead.tools)],
+        tools=lead_tools,
         system_prompt=lead.system_prompt,
         subagents=subagents,
         middleware=[
             ToolAccessMiddleware(frozenset(lead.tools | {"task"})),
+            PendingReviewStopMiddleware(),
             PrivacyGuardMiddleware(protector),
         ],
         name="lead",

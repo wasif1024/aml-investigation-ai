@@ -40,7 +40,7 @@ remain incomplete.
 - [ ] AGT-04 Citation validator (basic evidence-ID membership is checked on submit; full EV-03/EV-04 claim validation remains)
 - [ ] AGT-05 Recommendation, confidence, limitations
 - [ ] AGT-06 Run limits (NFR-11)
-- [ ] AGT-08 Agents stop at Pending review (draft status is persisted; runtime stop enforcement remains)
+- [x] AGT-08 Agents stop at Pending review
 - [ ] GOV-01 Approved models only
 - [x] GOV-02 Approved prompts and preloaded skills only
 - [ ] NFR-09 Only tokenized data reaches Claude (review 6)

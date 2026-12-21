@@ -1,4 +1,5 @@
 import asyncio
+import json
 import sqlite3
 from dataclasses import replace
 
@@ -13,7 +14,7 @@ from aml_agent_runtime import (
     load_agent_registry,
     run_planned_investigation,
 )
-from aml_agent_runtime.middleware import PrivacyGuardMiddleware
+from aml_agent_runtime.middleware import PendingReviewStopMiddleware, PrivacyGuardMiddleware
 from aml_agent_runtime.tracing import redact_trace
 from aml_contracts.privacy import PiiProtector, PrivacyViolation
 from aml_contracts.tools import AGENT_TOOLS, ALL_TOOLS
@@ -33,7 +34,7 @@ from langchain.agents.middleware import ModelRequest, ModelResponse
 from langchain_anthropic import ChatAnthropic
 from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
-from langchain_core.tools import Tool, ToolException
+from langchain_core.tools import StructuredTool, Tool, ToolException
 from pydantic import Field
 
 
@@ -743,6 +744,66 @@ def test_hidden_filesystem_tool_call_is_denied_by_role_middleware() -> None:
     with pytest.raises(ToolException, match="Tool is not permitted"):
         agent.invoke({"messages": [HumanMessage(content="Review this case.")]})
     assert all("read_file" not in names for names in model.offered_tool_names)
+
+
+def test_lead_stops_after_draft_is_persisted_for_pending_review() -> None:
+    submitted: list[str] = []
+
+    def submit_draft(draft: str) -> str:
+        submitted.append(draft)
+        return json.dumps({"status": "Pending review"})
+
+    submit_tool = StructuredTool.from_function(
+        func=submit_draft,
+        name="submit_draft",
+        description="Submit a cited draft for review.",
+    )
+    tools = [submit_tool if tool.name == "submit_draft" else tool for tool in _tools()]
+    model = _RecordingChatAnthropic(
+        model="claude-3-5-haiku-latest",
+        api_key="sk-test",
+        first_tool_name="submit_draft",
+        first_tool_args={"draft": "Cited draft."},
+    )
+    agent = build_deep_agent_team(model, tools, load_agent_registry(), _protector())
+
+    result = agent.invoke({"messages": [HumanMessage(content="Review this case.")]})
+
+    assert model.model_calls == 1
+    assert submitted == ["Cited draft."]
+    assert json.loads(result["messages"][-1].content) == {"status": "Pending review"}
+
+
+def test_pending_review_submission_cannot_share_a_model_tool_batch() -> None:
+    middleware = PendingReviewStopMiddleware()
+    request = ModelRequest(
+        model=ChatAnthropic(model="claude-3-5-haiku-latest", api_key="sk-test"),
+        messages=[HumanMessage(content="Review this case.")],
+    )
+    response = ModelResponse(
+        result=[
+            AIMessage(
+                content="",
+                tool_calls=[
+                    {
+                        "name": "submit_draft",
+                        "args": {"draft": "Cited draft."},
+                        "id": "submit-call",
+                        "type": "tool_call",
+                    },
+                    {
+                        "name": "get_case",
+                        "args": {"case_id": "case-1"},
+                        "id": "case-call",
+                        "type": "tool_call",
+                    },
+                ],
+            )
+        ]
+    )
+
+    with pytest.raises(ToolException, match="only tool call"):
+        middleware.wrap_model_call(request, lambda _: response)
 
 
 def test_privacy_tokens_and_untrusted_text_are_clean_at_model_boundary() -> None:

@@ -1,5 +1,5 @@
 import json
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from typing import Any
 
 from aml_contracts.privacy import PiiProtector
@@ -74,3 +74,33 @@ class ToolAccessMiddleware(AgentMiddleware):
         if tool_name not in self._allowed_tools:
             raise ToolException("Tool is not permitted for this agent role")
         return handler(request)
+
+
+class PendingReviewStopMiddleware(AgentMiddleware):
+    @staticmethod
+    def _assert_submission_is_only_tool_call(response: ModelResponse) -> None:
+        tool_names = [
+            tool_call.get("name")
+            for message in response.result
+            for tool_call in getattr(message, "tool_calls", ())
+        ]
+        if "submit_draft" in tool_names and tool_names != ["submit_draft"]:
+            raise ToolException("submit_draft must be the only tool call in a model turn")
+
+    def wrap_model_call(
+        self,
+        request: ModelRequest,
+        handler: Callable[[ModelRequest], ModelResponse],
+    ) -> ModelResponse:
+        response = handler(request)
+        self._assert_submission_is_only_tool_call(response)
+        return response
+
+    async def awrap_model_call(
+        self,
+        request: ModelRequest,
+        handler: Callable[[ModelRequest], Awaitable[ModelResponse]],
+    ) -> ModelResponse:
+        response = await handler(request)
+        self._assert_submission_is_only_tool_call(response)
+        return response

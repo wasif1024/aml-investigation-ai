@@ -2,6 +2,7 @@ import asyncio
 import json
 import sqlite3
 from dataclasses import replace
+from datetime import timedelta
 
 import pytest
 from aml_agent_runtime import (
@@ -254,7 +255,24 @@ def test_mcp_server_exposes_only_typed_case_tools() -> None:
     assert set(schemas) == ALL_TOOLS
     assert all("ctx" not in schema["properties"] for schema in schemas.values())
     assert all(schema["additionalProperties"] is False for schema in schemas.values())
-    assert schemas["submit_draft"]["properties"]["draft"]["additionalProperties"] is False
+    draft_schema = schemas["submit_draft"]["properties"]["draft"]
+    assert draft_schema["additionalProperties"] is False
+    assert "summary" not in draft_schema["properties"]
+    claim_schemas = draft_schema["properties"]["claims"]["items"]["oneOf"]
+    assert {claim_schema["properties"]["type"]["const"] for claim_schema in claim_schemas} == {
+        "transaction_amount",
+        "transaction_date",
+        "transaction_direction",
+        "alert_rule",
+    }
+    assert all(claim_schema["additionalProperties"] is False for claim_schema in claim_schemas)
+    assert set(draft_schema["properties"]["limitations"]["items"]["enum"]) == {
+        "case_scoped_evidence",
+        "alert_linked_activity_only",
+        "synthetic_prior_case_metadata",
+        "direct_counterparties_only",
+        "no_expected_activity_baseline",
+    }
 
 
 def test_gateway_scopes_tools_sanitizes_outputs_and_audits() -> None:
@@ -564,11 +582,11 @@ def test_synthetic_backend_refuses_cross_case_and_unimplemented_tools() -> None:
                 {
                     "case_id": case.id,
                     "draft": {
-                        "summary": "Review is complete.",
                         "claims": [
                             {
-                                "statement": "The case includes linked transaction evidence.",
-                                "evidence_ids": [alerts[0].evidence_ids[0]],
+                                "type": "transaction_amount",
+                                "evidence_id": alerts[0].evidence_ids[0],
+                                "amount_minor": 1,
                             }
                         ],
                         "recommendation": "request_information",
@@ -587,21 +605,37 @@ def test_submit_draft_validates_citations_and_persists_sanitized_pending_review(
 ) -> None:
     store_path = tmp_path / "drafts.sqlite"
     store = SQLitePendingDraftStore(store_path)
-    _, alerts, cases, protector, audit, gateway = _synthetic_gateway(store)
+    dataset, alerts, cases, protector, audit, gateway = _synthetic_gateway(store)
     case = next(case for case in cases if case.customer_id == "C001")
     alert = next(alert for alert in alerts if alert.id in case.alert_ids)
     transaction_id = alert.evidence_ids[0]
+    transaction = next(item for item in dataset.transactions if item.id == transaction_id)
     draft = {
-        "summary": "Contact alice@example.com about the review.",
         "claims": [
             {
-                "statement": "The cited transaction is linked to this alert.",
-                "evidence_ids": [alert.id, transaction_id],
-            }
+                "type": "transaction_amount",
+                "evidence_id": transaction_id,
+                "amount_minor": transaction.amount_minor,
+            },
+            {
+                "type": "transaction_date",
+                "evidence_id": transaction_id,
+                "transaction_date": transaction.timestamp.date().isoformat(),
+            },
+            {
+                "type": "transaction_direction",
+                "evidence_id": transaction_id,
+                "direction": transaction.direction,
+            },
+            {
+                "type": "alert_rule",
+                "evidence_id": alert.id,
+                "rule_id": alert.rule_id,
+            },
         ],
         "recommendation": "request_information",
         "confidence": "low",
-        "limitations": ["The evidence is limited to this case."],
+        "limitations": ["case_scoped_evidence"],
     }
 
     result = asyncio.run(
@@ -617,26 +651,114 @@ def test_submit_draft_validates_citations_and_persists_sanitized_pending_review(
     assert result["case_id"] == case.id
     assert saved is not None
     assert saved.status == "Pending review"
-    assert saved.draft["claims"][0]["evidence_ids"] == [alert.id, transaction_id]
-    assert "alice@example.com" not in saved.draft["summary"]
-    assert "[EMAIL_" in saved.draft["summary"]
+    assert saved.draft["claims"][0]["evidence_ids"] == [transaction_id]
+    assert saved.draft["claims"][0]["amount_minor"] == transaction.amount_minor
+    rule = next(
+        rule for rule in load_rules("config/detection-rules.yaml") if rule["id"] == alert.rule_id
+    )
+    amount_usd = f"USD {transaction.amount_minor // 100:,}.{transaction.amount_minor % 100:02d}"
+    assert saved.draft["summary"] == "\n".join(
+        [
+            f"A cited transaction had an amount of {amount_usd}.",
+            f"A cited transaction occurred on {transaction.timestamp.date().isoformat()}.",
+            f"A cited transaction was a {transaction.direction}.",
+            f"The cited alert was generated by the {rule['typology']} rule.",
+        ]
+    )
+    assert saved.draft["limitations"] == [
+        "This draft uses only evidence linked to the current case."
+    ]
     protector.assert_clean(saved.draft)
     assert audit.events[-1].status == "success"
     assert audit.events[-1].output_hash is not None
 
 
-def test_submit_draft_rejects_cross_case_citations_and_raw_case_identifiers(tmp_path) -> None:
+def test_submit_draft_rejects_typed_values_that_disagree_with_evidence(tmp_path) -> None:
     store = SQLitePendingDraftStore(tmp_path / "drafts.sqlite")
-    _, alerts, cases, _, audit, gateway = _synthetic_gateway(store)
+    dataset, alerts, cases, _, audit, gateway = _synthetic_gateway(store)
+    case = cases[0]
+    alert = next(alert for alert in alerts if alert.id in case.alert_ids)
+    transaction = next(item for item in dataset.transactions if item.id == alert.evidence_ids[0])
+    invalid_claims = [
+        (
+            {
+                "type": "transaction_amount",
+                "evidence_id": transaction.id,
+                "amount_minor": transaction.amount_minor + 1,
+            },
+            "Claim amount",
+        ),
+        (
+            {
+                "type": "transaction_date",
+                "evidence_id": transaction.id,
+                "transaction_date": (transaction.timestamp.date() + timedelta(days=1)).isoformat(),
+            },
+            "Claim date",
+        ),
+        (
+            {
+                "type": "transaction_direction",
+                "evidence_id": transaction.id,
+                "direction": "outflow" if transaction.direction == "deposit" else "deposit",
+            },
+            "Claim direction",
+        ),
+        (
+            {
+                "type": "alert_rule",
+                "evidence_id": alert.id,
+                "rule_id": "R0",
+            },
+            "Claim rule",
+        ),
+    ]
+
+    for index, (claim, message) in enumerate(invalid_claims):
+        run_id = f"run-invalid-value-{index}"
+        with pytest.raises(ToolDenied, match=message):
+            asyncio.run(
+                gateway.invoke(
+                    AgentIdentity("lead", run_id, case.id),
+                    "submit_draft",
+                    {
+                        "case_id": case.id,
+                        "draft": {
+                            "claims": [claim],
+                            "recommendation": "request_information",
+                            "confidence": "low",
+                            "limitations": [],
+                        },
+                    },
+                )
+            )
+        assert store.get_pending(run_id, case.id) is None
+
+    assert [event.status for event in audit.events] == [
+        "refused",
+        "refused",
+        "refused",
+        "refused",
+    ]
+
+
+def test_submit_draft_rejects_cross_case_citations_and_free_text_limitations(tmp_path) -> None:
+    store = SQLitePendingDraftStore(tmp_path / "drafts.sqlite")
+    dataset, alerts, cases, _, audit, gateway = _synthetic_gateway(store)
     case, other_case = cases[:2]
     current_alert = next(alert for alert in alerts if alert.id in case.alert_ids)
     other_alert = next(alert for alert in alerts if alert.id in other_case.alert_ids)
+    current_transaction = next(
+        transaction
+        for transaction in dataset.transactions
+        if transaction.id == current_alert.evidence_ids[0]
+    )
     base_draft = {
-        "summary": "Review is complete.",
         "claims": [
             {
-                "statement": "The case includes linked transaction evidence.",
-                "evidence_ids": [current_alert.evidence_ids[0]],
+                "type": "transaction_date",
+                "evidence_id": current_transaction.id,
+                "transaction_date": current_transaction.timestamp.date().isoformat(),
             }
         ],
         "recommendation": "request_information",
@@ -644,7 +766,7 @@ def test_submit_draft_rejects_cross_case_citations_and_raw_case_identifiers(tmp_
         "limitations": [],
     }
 
-    with pytest.raises(ToolDenied, match="outside this case"):
+    with pytest.raises(ToolDenied, match="current-case transaction"):
         asyncio.run(
             gateway.invoke(
                 AgentIdentity("lead", "run-invalid-citation", case.id),
@@ -655,32 +777,99 @@ def test_submit_draft_rejects_cross_case_citations_and_raw_case_identifiers(tmp_
                         **base_draft,
                         "claims": [
                             {
-                                "statement": "This citation belongs to another case.",
-                                "evidence_ids": [other_alert.evidence_ids[0]],
+                                "type": "transaction_date",
+                                "evidence_id": other_alert.evidence_ids[0],
+                                "transaction_date": "2026-01-01",
                             }
                         ],
                     },
                 },
             )
         )
-    with pytest.raises(ToolDenied, match="unredacted case identifier"):
+    with pytest.raises(ToolDenied, match="schema validation"):
         asyncio.run(
             gateway.invoke(
-                AgentIdentity("lead", "run-raw-identifier", case.id),
+                AgentIdentity("lead", "run-free-text-limitation", case.id),
                 "submit_draft",
                 {
                     "case_id": case.id,
                     "draft": {
                         **base_draft,
-                        "summary": f"Review {case.customer_id}.",
+                        "limitations": [f"Review concerns {case.customer_id}."],
                     },
                 },
             )
         )
 
     assert store.get_pending("run-invalid-citation", case.id) is None
-    assert store.get_pending("run-raw-identifier", case.id) is None
+    assert store.get_pending("run-free-text-limitation", case.id) is None
     assert [event.status for event in audit.events] == ["refused", "refused"]
+
+
+def test_submit_draft_rejects_free_text_summary(tmp_path) -> None:
+    store = SQLitePendingDraftStore(tmp_path / "drafts.sqlite")
+    _, alerts, cases, _, audit, gateway = _synthetic_gateway(store)
+    case = cases[0]
+    transaction_id = alerts[0].evidence_ids[0]
+
+    with pytest.raises(ToolDenied, match="schema validation"):
+        asyncio.run(
+            gateway.invoke(
+                AgentIdentity("lead", "run-free-text", case.id),
+                "submit_draft",
+                {
+                    "case_id": case.id,
+                    "draft": {
+                        "summary": "An unverified amount was $999.99.",
+                        "claims": [
+                            {
+                                "type": "transaction_amount",
+                                "evidence_id": transaction_id,
+                                "amount_minor": 1,
+                            }
+                        ],
+                        "recommendation": "request_information",
+                        "confidence": "low",
+                        "limitations": [],
+                    },
+                },
+            )
+        )
+
+    assert store.get_pending("run-free-text", case.id) is None
+    assert audit.events[-1].status == "refused"
+
+
+def test_submit_draft_requires_integer_minor_units(tmp_path) -> None:
+    store = SQLitePendingDraftStore(tmp_path / "drafts.sqlite")
+    _, alerts, cases, _, audit, gateway = _synthetic_gateway(store)
+    case = cases[0]
+
+    with pytest.raises(ToolDenied, match="schema validation"):
+        asyncio.run(
+            gateway.invoke(
+                AgentIdentity("lead", "run-boolean-amount", case.id),
+                "submit_draft",
+                {
+                    "case_id": case.id,
+                    "draft": {
+                        "claims": [
+                            {
+                                "type": "transaction_amount",
+                                "evidence_id": alerts[0].evidence_ids[0],
+                                "amount_minor": True,
+                            }
+                        ],
+                        "recommendation": "request_information",
+                        "confidence": "low",
+                        "limitations": [],
+                    },
+                },
+            )
+        )
+
+    assert store.get_pending("run-boolean-amount", case.id) is None
+    assert audit.events[-1].status == "refused"
 
 
 def test_sqlite_pending_draft_store_rejects_memory_and_duplicate_run(tmp_path) -> None:

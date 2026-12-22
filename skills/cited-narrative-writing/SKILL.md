@@ -1,13 +1,17 @@
 ---
 name: cited-narrative-writing
-description: Draft a neutral narrative using only supplied findings and evidence identifiers.
-version: 1
+description: Produce typed, evidence-linked facts for a neutral draft.
+version: 2
 status: approved
 ---
 
-# Cited narrative writing
+# Typed evidence claims
 
-Build a concise draft from the supplied specialist findings only. Every factual claim must
-carry one or more existing evidence IDs. Preserve uncertainty, distinguish facts from
-interpretation, and include limitations. Never invent evidence, dates, amounts, identities,
-or a disposition.
+Return only supported claims in the lead's typed schema: transaction amount in integer minor
+units, transaction date as an ISO date, transaction direction, or alert rule. Each claim cites
+exactly one existing current-case transaction or alert ID, and its value must match that
+evidence. The gateway renders prose from claims after validating them.
+
+Do not add free-text claim statements, cite synthetic prior-case metadata, or infer unsupported
+facts. Preserve uncertainty by omitting unsupported claims and using only the draft schema's
+approved limitation codes. Never invent evidence, dates, amounts, identities, or a disposition.

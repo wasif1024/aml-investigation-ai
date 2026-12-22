@@ -42,8 +42,9 @@ Evaluation can run draft rules without approving or changing them.
 ## Ground-truth boundary
 
 Ground truth is used by the offline M1 evaluator, not by an integrated agent or MCP
-application path. The local synthetic backend is a read-only adapter, not an end-to-end
-application. Do not pass an `EvaluationFixture` to an agent or MCP tool. `CaseEvidence` is
+application path. The local synthetic backend serves case-scoped reads and the pending-draft
+submission, but is not an end-to-end application. Do not pass an `EvaluationFixture` to an
+agent or MCP tool. `CaseEvidence` is
 case-scoped and excludes labels. Its `to_backend_payload()` method maps identifiers and memo
 text to field names recognized by the privacy sanitizer and omits the case ID, which stays in
 verified tool context. The result remains raw and must not be sent directly to a model. The
@@ -56,3 +57,9 @@ agent/tool use. `submit_draft` requires an injected persistent store and saves a
 case-citation-checked, sanitized draft as `Pending review`; human review and end-to-end
 application wiring are not implemented. Tests must continue to verify that ground-truth
 labels cannot reach agent/tool inputs.
+
+Draft claims are typed transaction amount/date/direction facts or alert-rule facts. The
+backend checks each value against one cited item in the authenticated case and renders the
+summary from validated evidence. Limitations use approved codes rendered as fixed text. These
+checks use only case-scoped alerts, transactions, and configured rule metadata; evaluation
+ground truth remains offline-only.

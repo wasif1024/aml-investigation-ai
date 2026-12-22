@@ -15,9 +15,30 @@ from aml_phase1 import (
 )
 
 from .drafts import PendingDraftStore
-from .gateway import InvestigationDraft, ToolContext, ToolDenied
+from .gateway import (
+    AlertRuleClaim,
+    Claim,
+    DraftLimitation,
+    InvestigationDraft,
+    ToolContext,
+    ToolDenied,
+    TransactionAmountClaim,
+    TransactionDateClaim,
+    TransactionDirectionClaim,
+)
 
 _PAGE_SIZE = 200
+_LIMITATION_TEXT: dict[DraftLimitation, str] = {
+    "case_scoped_evidence": "This draft uses only evidence linked to the current case.",
+    "alert_linked_activity_only": (
+        "Activity metrics include only transactions linked to alerts in this case."
+    ),
+    "synthetic_prior_case_metadata": (
+        "Prior-case results are synthetic metadata without historical transaction details."
+    ),
+    "direct_counterparties_only": "Network evidence includes direct counterparties only.",
+    "no_expected_activity_baseline": "No independent expected-activity baseline is available.",
+}
 
 
 @dataclass(frozen=True)
@@ -264,38 +285,17 @@ class SyntheticDatasetToolBackend:
             raise ToolDenied("Requested case is outside this agent run")
 
         draft = InvestigationDraft.model_validate(arguments["draft"])
-        prior_case_ids = {
-            prior_case.case_id
-            for prior_case in self._prior_cases_by_customer.get(evidence.customer.id, ())
+        rendered_claims = self._validate_and_render_claims(evidence, draft.claims)
+        rendered_draft = {
+            "summary": "\n".join(claim["statement"] for claim in rendered_claims),
+            "claims": rendered_claims,
+            "recommendation": draft.recommendation,
+            "confidence": draft.confidence,
+            "limitations": [_LIMITATION_TEXT[code] for code in draft.limitations],
         }
-        valid_evidence_ids = {
-            *(transaction.id for transaction in evidence.transactions),
-            *(alert.id for alert in evidence.alerts),
-            *prior_case_ids,
-        }
-        raw_identifiers = {
-            evidence.customer.id,
-            evidence.customer.name,
-            *(account.id for account in evidence.accounts),
-            *(transaction.counterparty_id for transaction in evidence.transactions),
-        }
-        narrative = (
-            draft.summary,
-            *(claim.statement for claim in draft.claims),
-            *draft.limitations,
-        )
-        for text in narrative:
-            normalized_text = text.casefold()
-            if any(value.casefold() in normalized_text for value in raw_identifiers if value):
-                raise ToolDenied("Draft text contains an unredacted case identifier")
-        for claim in draft.claims:
-            if len(claim.evidence_ids) != len(set(claim.evidence_ids)):
-                raise ToolDenied("Draft claim contains duplicate evidence citations")
-            if not set(claim.evidence_ids) <= valid_evidence_ids:
-                raise ToolDenied("Draft claim cites evidence outside this case")
 
         protector = self._pii_for_run(context.run_id)
-        safe_draft = protector.sanitize_payload(draft.model_dump(mode="json"))
+        safe_draft = protector.sanitize_payload(rendered_draft)
         if not isinstance(safe_draft, dict):
             raise TypeError("Sanitized draft must be a JSON object")
         try:
@@ -309,6 +309,61 @@ class SyntheticDatasetToolBackend:
             "status": record.status,
             "submitted_at": record.submitted_at,
         }
+
+    def _validate_and_render_claims(
+        self, evidence: CaseEvidence, claims: list[Claim]
+    ) -> list[dict[str, Any]]:
+        transactions = {transaction.id: transaction for transaction in evidence.transactions}
+        alerts = {alert.id: alert for alert in evidence.alerts}
+        rendered: list[dict[str, Any]] = []
+
+        for claim in claims:
+            output_claim = claim.model_dump(mode="json")
+            output_claim["evidence_ids"] = [output_claim.pop("evidence_id")]
+
+            if isinstance(claim, TransactionAmountClaim):
+                transaction = transactions.get(claim.evidence_id)
+                if transaction is None:
+                    raise ToolDenied(
+                        "Transaction amount claim must cite a current-case transaction"
+                    )
+                if claim.amount_minor != transaction.amount_minor:
+                    raise ToolDenied("Claim amount does not match cited transaction evidence")
+                amount_usd = f"USD {claim.amount_minor // 100:,}.{claim.amount_minor % 100:02d}"
+                output_claim["statement"] = f"A cited transaction had an amount of {amount_usd}."
+            elif isinstance(claim, TransactionDateClaim):
+                transaction = transactions.get(claim.evidence_id)
+                if transaction is None:
+                    raise ToolDenied("Transaction date claim must cite a current-case transaction")
+                if claim.transaction_date != transaction.timestamp.date():
+                    raise ToolDenied("Claim date does not match cited transaction evidence")
+                output_claim["statement"] = (
+                    f"A cited transaction occurred on {claim.transaction_date.isoformat()}."
+                )
+            elif isinstance(claim, TransactionDirectionClaim):
+                transaction = transactions.get(claim.evidence_id)
+                if transaction is None:
+                    raise ToolDenied(
+                        "Transaction direction claim must cite a current-case transaction"
+                    )
+                if claim.direction != transaction.direction:
+                    raise ToolDenied("Claim direction does not match cited transaction evidence")
+                output_claim["statement"] = f"A cited transaction was a {claim.direction}."
+            elif isinstance(claim, AlertRuleClaim):
+                alert = alerts.get(claim.evidence_id)
+                if alert is None:
+                    raise ToolDenied("Alert rule claim must cite a current-case alert")
+                if claim.rule_id != alert.rule_id:
+                    raise ToolDenied("Claim rule does not match cited alert evidence")
+                rule = self._rules_by_id[alert.rule_id]
+                typology = rule.get("typology")
+                if not isinstance(typology, str) or not typology:
+                    raise ValueError(f"Rule {alert.rule_id!r} has no typology")
+                output_claim["statement"] = f"The cited alert was generated by the {typology} rule."
+
+            rendered.append(output_claim)
+
+        return rendered
 
     def _seed_prior_cases(self) -> dict[str, tuple[_SyntheticPriorCase, ...]]:
         seeded: dict[str, tuple[_SyntheticPriorCase, ...]] = {}

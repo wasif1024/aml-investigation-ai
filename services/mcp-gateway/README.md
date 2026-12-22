@@ -10,7 +10,10 @@ still passes through `ToolGateway` for run-scoped PII tokenization and untrusted
 delimiting. Rule metadata includes its configured status; the current demonstration rules
 are drafts, not approved production rules.
 
-Inject `SQLitePendingDraftStore` to enable `submit_draft`. It validates each claim's evidence
-IDs against the current case, sanitizes draft text, and stores one immutable draft per
-run/case with status `Pending review`. No reviewer API or UI is connected; token issuance,
-production persistence/encryption, and end-to-end run wiring remain incomplete.
+Inject `SQLitePendingDraftStore` to enable `submit_draft`. The draft accepts typed transaction
+amount/date/direction claims and alert-rule claims, each citing one case-scoped transaction
+or alert. The backend checks each typed value against its evidence, renders the summary from
+validated claims, maps approved limitation codes to fixed text, and stores one immutable draft
+per run/case with status `Pending review`. Evaluation ground truth is never consulted. No
+reviewer API or UI is connected; token issuance, production persistence/encryption, and
+end-to-end run wiring remain incomplete.

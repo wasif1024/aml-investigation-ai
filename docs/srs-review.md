@@ -4,9 +4,11 @@ Reviewed 2026-12-18. **Verdict: feasible.** The findings below are about the fir
 [current SRS](SRS.pdf), updated the same day, resolves items 1 to 7, 12, 13 and 15. It
 also uses Python instead of Rust for detection, and runs every agent on Haiku 5.5 to fit a $10 budget.
 
-**Still open:** 8 and 14, which are design choices for the build. Items 9 to 11 are partly covered: a changed
-outcome is rerun, false alerts are reported without a target, and the database refuses changes to the audit log, but
-the latest hash is not yet stored elsewhere.
+**Still open:** 14, which remains a design choice for the build. Finding 8 is addressed by
+AGT-04: claims use typed, case-evidence-backed values and the gateway renders the narrative
+from them. Items 9 to 11 are partly covered: a changed outcome is rerun, false alerts are
+reported without a target, and the database refuses changes to the audit log, but the latest
+hash is not yet stored elsewhere.
 
 The scope is coherent, the requirement counts add up (33 functional: 28 P0, 5 P1), and each requirement has a testable
 criterion. The control design is sound: fixed rules detect, agents only draft, people decide.
@@ -56,7 +58,7 @@ count towards the cap.
 | --- | --- | --- |
 | 6 | Memos are free text that the agents read, but NFR-09 allows only tokenized names to reach Claude. A memo can contain a name. | Redact memos in the gateway too |
 | 7 | An L1 may edit the draft (HIT-01), but nothing re-checks it. An edit can add an uncited claim to the SAR draft. | Run the citation and number checks on every saved version |
-| 8 | EV-04 compares amounts and dates with the evidence. That is unreliable on free prose. | Make the draft a list of claims with typed values and evidence IDs, and render the prose from it |
+| 8 | EV-04 compares amounts and dates with the evidence. That is unreliable on free prose. | Addressed by AGT-04: accept typed case-evidence claims and render prose from validated values |
 | 9 | EV-06 compares two runs, but model output varies between runs, so some differences are chance. Even 0 of 30 only shows a true rate below about 10%. | Repeat each pair, and report the range with the score |
 | 10 | EV-01 checks only that planted cases are flagged. A rule that flags everyone would pass. | Addressed for M1: the deterministic CI gate requires 100% precision and recall on the controlled synthetic set and rejects planted near-misses. |
 | 11 | A hash chain does not detect someone who rewrites the whole chain. | Use an insert-only database role, and store the latest hash outside the database |

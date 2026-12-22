@@ -1,7 +1,7 @@
 version: 1
 agents:
   lead:
-    prompt: config/prompts/lead/v1.md
+    prompt: config/prompts/lead/v2.md
     tools:
       - get_case
       - submit_draft
@@ -33,7 +33,7 @@ agents:
     skills:
       - counterparty-network-review
   narrative_writer:
-    prompt: config/prompts/narrative_writer/v1.md
+    prompt: config/prompts/narrative_writer/v2.md
     tools: []
     skills:
       - cited-narrative-writing

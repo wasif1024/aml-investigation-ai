@@ -37,7 +37,7 @@ remain incomplete.
 - [ ] AGT-01 Owner starts a run
 - [x] AGT-02 Stored plan foundation; persist before invoking the lead
 - [ ] AGT-03 Delegation, with data only through MCP
-- [ ] AGT-04 Citation validator (basic evidence-ID membership is checked on submit; full EV-03/EV-04 claim validation remains)
+- [x] AGT-04 Typed evidence claims; validate citations and amount/date/direction/rule values, then render the summary
 - [ ] AGT-05 Recommendation, confidence, limitations
 - [ ] AGT-06 Run limits (NFR-11)
 - [x] AGT-08 Agents stop at Pending review

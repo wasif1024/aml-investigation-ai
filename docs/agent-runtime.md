@@ -29,10 +29,13 @@ of the label-free synthetic dataset. It also implements `get_customer_profile`,
 to linked alert evidence, and prior cases are marked synthetic metadata. The gateway still
 sanitizes each result with the run-scoped `PiiProtector`. With an injected
 `SQLitePendingDraftStore`, `submit_draft` validates citation membership and stores a
-sanitized draft as `Pending review`. Once the lead receives that status, runtime middleware
-ends the agent graph before another model or tool call; submission cannot share a model
-tool-call batch with other tools. The reviewer API/UI, token issuer, and end-to-end run
-wiring are not connected; this local adapter is not a production data source.
+sanitized draft as `Pending review`. Claims must be typed transaction amount/date/direction
+facts or alert-rule facts, cite one current-case item, and match its value. The backend renders
+the summary from those validated claims, without evaluation labels. Once the lead receives
+that status, runtime middleware ends the agent graph before another model or tool call;
+submission cannot share a model tool-call batch with other tools. Approved limitation codes
+are rendered as fixed text rather than model-authored prose. The reviewer API/UI, token issuer,
+and end-to-end run wiring are not connected; this local adapter is not a production data source.
 
 ## Approved prompts and skills
 
@@ -80,7 +83,7 @@ operations; enabling tracing through some other LangSmith client bypasses these 
 ## Not yet delivered
 
 - Production token issuance, reviewer API/UI, and end-to-end run wiring.
-- Spend caps, per-run limits, citation validation, a rehearsal model, human approval, and
+- Spend caps, per-run limits, a rehearsal model, human approval, and
   run-resume behavior.
 - Production persistence/encryption and audit integration for plans and traces.
 - End-to-end tests against the application services and a production tracing path.

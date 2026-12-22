@@ -3,7 +3,7 @@ import json
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import date
-from typing import Any, Literal, Protocol
+from typing import Annotated, Any, Literal, Protocol
 
 from aml_contracts.privacy import PiiProtector
 from aml_contracts.tools import ALL_TOOLS, is_allowed
@@ -49,17 +49,49 @@ class CounterpartyGraphInput(CustomerInput):
     depth: int = Field(default=1, ge=1, le=2)
 
 
-class Claim(StrictInput):
-    statement: str = Field(min_length=1, max_length=2000)
-    evidence_ids: list[str] = Field(min_length=1, max_length=50)
+class EvidenceClaim(StrictInput):
+    evidence_id: str = Field(min_length=1, max_length=128)
+
+
+class TransactionAmountClaim(EvidenceClaim):
+    type: Literal["transaction_amount"]
+    amount_minor: int = Field(ge=0, strict=True)
+
+
+class TransactionDateClaim(EvidenceClaim):
+    type: Literal["transaction_date"]
+    transaction_date: date
+
+
+class TransactionDirectionClaim(EvidenceClaim):
+    type: Literal["transaction_direction"]
+    direction: Literal["deposit", "outflow"]
+
+
+class AlertRuleClaim(EvidenceClaim):
+    type: Literal["alert_rule"]
+    rule_id: str = Field(min_length=1, max_length=32)
+
+
+Claim = Annotated[
+    TransactionAmountClaim | TransactionDateClaim | TransactionDirectionClaim | AlertRuleClaim,
+    Field(discriminator="type"),
+]
+
+DraftLimitation = Literal[
+    "case_scoped_evidence",
+    "alert_linked_activity_only",
+    "synthetic_prior_case_metadata",
+    "direct_counterparties_only",
+    "no_expected_activity_baseline",
+]
 
 
 class InvestigationDraft(StrictInput):
-    summary: str = Field(min_length=1, max_length=10000)
     claims: list[Claim] = Field(min_length=1, max_length=100)
     recommendation: Literal["close", "escalate", "request_information"]
     confidence: Literal["low", "medium", "high"]
-    limitations: list[str] = Field(max_length=50)
+    limitations: list[DraftLimitation] = Field(max_length=50)
 
 
 class DraftInput(CaseInput):

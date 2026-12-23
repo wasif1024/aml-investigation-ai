@@ -3,12 +3,17 @@ import json
 import sqlite3
 from dataclasses import replace
 from datetime import timedelta
+from decimal import Decimal
 
 import pytest
 from aml_agent_runtime import (
     InvestigationPlan,
+    ModelPricing,
+    ModelSpendingGuard,
     PlanStep,
+    SpendingPolicy,
     SQLitePlanStore,
+    SQLiteSpendingLedger,
     build_deep_agent_team,
     create_and_store_plan,
     expected_tool_surface,
@@ -54,7 +59,8 @@ def _plan() -> InvestigationPlan:
 
 
 class _Generator:
-    async def generate(self, case_brief: str) -> InvestigationPlan:
+    async def generate(self, case_brief: str, *, run_id: str) -> InvestigationPlan:
+        assert run_id == "run-1"
         assert case_brief == (
             "<untrusted-data>\nReview the supplied case evidence.\n</untrusted-data>"
         )
@@ -76,7 +82,8 @@ class _RecordingAgent:
     def __init__(self, store: _MemoryStore) -> None:
         self.store = store
 
-    async def ainvoke(self, input_value: dict) -> dict:
+    async def ainvoke(self, input_value: dict, *, context: dict) -> dict:
+        assert context == {"run_id": "run-1"}
         assert self.store.get("run-1", "case-1") is not None
         assert "Review the supplied case evidence." in input_value["messages"][0].content
         return {"submitted": True}
@@ -126,6 +133,24 @@ def _protector() -> PiiProtector:
     return PiiProtector(b"test-run-key-that-is-at-least-32-bytes")
 
 
+def _spending_guard(database_path: str) -> ModelSpendingGuard:
+    model_name = "claude-3-5-haiku-latest"
+    policy = SpendingPolicy(
+        allowed_models=frozenset({model_name}),
+        pricing={
+            model_name: ModelPricing(
+                input_usd_per_million=Decimal(1),
+                output_usd_per_million=Decimal(2),
+            )
+        },
+        run_token_limit=200_000,
+        run_usd_limit=Decimal("0.10"),
+        project_usd_limit=Decimal(10),
+        max_output_tokens=4096,
+    )
+    return ModelSpendingGuard(policy, SQLiteSpendingLedger(database_path, policy))
+
+
 def _tools() -> list[Tool]:
     return [
         Tool(
@@ -171,6 +196,9 @@ class _RecordingChatAnthropic(ChatAnthropic):
         self.model_calls += 1
         return ChatResult(generations=[ChatGeneration(message=response)])
 
+    def get_num_tokens_from_messages(self, messages, tools=None, **kwargs):
+        return 100
+
 
 def test_registry_pins_approved_roles_skills_and_exact_tool_surfaces() -> None:
     registry = load_agent_registry()
@@ -187,11 +215,13 @@ def test_registry_pins_approved_roles_skills_and_exact_tool_surfaces() -> None:
         assert "<untrusted-data>" in registry.agents[role].system_prompt
 
 
-def test_deep_agent_builds_with_fixed_mcp_surface_and_lead_only_delegation() -> None:
+def test_deep_agent_builds_with_fixed_mcp_surface_and_lead_only_delegation(tmp_path) -> None:
     registry = load_agent_registry()
     model = _RecordingChatAnthropic(model="claude-3-5-haiku-latest", api_key="sk-test")
 
-    agent = build_deep_agent_team(model, _tools(), registry, _protector())
+    agent = build_deep_agent_team(
+        model, _tools(), registry, _protector(), _spending_guard(str(tmp_path / "spend.sqlite"))
+    )
     specialist_tools = {
         "transaction_analyst": {"get_transactions", "explain_rule_hit"},
         "customer_profile_analyst": {"get_customer_profile"},
@@ -217,7 +247,10 @@ def test_deep_agent_builds_with_fixed_mcp_surface_and_lead_only_delegation() -> 
         }
         model.model_calls = 0
         model.offered_tool_names.clear()
-        agent.invoke({"messages": [HumanMessage(content="Review this case.")]})
+        agent.invoke(
+            {"messages": [HumanMessage(content="Review this case.")]},
+            context={"run_id": "tool-surface-run"},
+        )
 
         offered = [set(names) for names in model.offered_tool_names]
         lead_tools = {"task", "get_case", "submit_draft"}
@@ -231,11 +264,15 @@ def test_deep_agent_builds_with_fixed_mcp_surface_and_lead_only_delegation() -> 
         assert all(not names & excluded_tools for names in offered)
 
 
-def test_agent_build_rejects_missing_or_unapproved_mcp_tools() -> None:
+def test_agent_build_rejects_missing_or_unapproved_mcp_tools(tmp_path) -> None:
     registry = load_agent_registry()
     with pytest.raises(ValueError, match="exactly the seven"):
         build_deep_agent_team(
-            "anthropic:claude-3-5-haiku-latest", _tools()[:-1], registry, _protector()
+            "anthropic:claude-3-5-haiku-latest",
+            _tools()[:-1],
+            registry,
+            _protector(),
+            _spending_guard(str(tmp_path / "spend.sqlite")),
         )
 
 
@@ -921,21 +958,30 @@ def test_gateway_refuses_cross_case_and_disallowed_role_calls() -> None:
     assert [event.status for event in audit.events] == ["refused", "refused"]
 
 
-def test_hidden_filesystem_tool_call_is_denied_by_role_middleware() -> None:
+def test_hidden_filesystem_tool_call_is_denied_by_role_middleware(tmp_path) -> None:
     model = _RecordingChatAnthropic(
         model="claude-3-5-haiku-latest",
         api_key="sk-test",
         first_tool_name="read_file",
         first_tool_args={"file_path": "/etc/passwd"},
     )
-    agent = build_deep_agent_team(model, _tools(), load_agent_registry(), _protector())
+    agent = build_deep_agent_team(
+        model,
+        _tools(),
+        load_agent_registry(),
+        _protector(),
+        _spending_guard(str(tmp_path / "spend.sqlite")),
+    )
 
     with pytest.raises(ToolException, match="Tool is not permitted"):
-        agent.invoke({"messages": [HumanMessage(content="Review this case.")]})
+        agent.invoke(
+            {"messages": [HumanMessage(content="Review this case.")]},
+            context={"run_id": "hidden-tool-run"},
+        )
     assert all("read_file" not in names for names in model.offered_tool_names)
 
 
-def test_lead_stops_after_draft_is_persisted_for_pending_review() -> None:
+def test_lead_stops_after_draft_is_persisted_for_pending_review(tmp_path) -> None:
     submitted: list[str] = []
 
     def submit_draft(draft: str) -> str:
@@ -954,9 +1000,18 @@ def test_lead_stops_after_draft_is_persisted_for_pending_review() -> None:
         first_tool_name="submit_draft",
         first_tool_args={"draft": "Cited draft."},
     )
-    agent = build_deep_agent_team(model, tools, load_agent_registry(), _protector())
+    agent = build_deep_agent_team(
+        model,
+        tools,
+        load_agent_registry(),
+        _protector(),
+        _spending_guard(str(tmp_path / "spend.sqlite")),
+    )
 
-    result = agent.invoke({"messages": [HumanMessage(content="Review this case.")]})
+    result = agent.invoke(
+        {"messages": [HumanMessage(content="Review this case.")]},
+        context={"run_id": "submit-run"},
+    )
 
     assert model.model_calls == 1
     assert submitted == ["Cited draft."]
@@ -1082,7 +1137,7 @@ def test_plan_is_persisted_before_agent_invocation() -> None:
 
 def test_plan_rejects_missing_specialist_before_persisting() -> None:
     class IncompleteGenerator:
-        async def generate(self, case_brief: str) -> InvestigationPlan:
+        async def generate(self, case_brief: str, *, run_id: str) -> InvestigationPlan:
             steps = _plan().steps
             return InvestigationPlan(steps=[steps[0], steps[0], steps[2], steps[3]])
 
@@ -1104,7 +1159,7 @@ def test_plan_rejects_missing_specialist_before_persisting() -> None:
 
 def test_plan_with_unredacted_pii_is_rejected_before_persistence() -> None:
     class PiiPlanGenerator:
-        async def generate(self, case_brief: str) -> InvestigationPlan:
+        async def generate(self, case_brief: str, *, run_id: str) -> InvestigationPlan:
             plan = _plan()
             return InvestigationPlan(
                 steps=[

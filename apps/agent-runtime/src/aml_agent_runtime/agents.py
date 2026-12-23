@@ -11,11 +11,13 @@ from deepagents import (
 )
 
 from .middleware import (
+    ModelSpendingMiddleware,
     PendingReviewStopMiddleware,
     PrivacyGuardMiddleware,
     ToolAccessMiddleware,
 )
 from .registry import AgentRegistry
+from .spending import ModelSpendingGuard, RunContext
 
 FILESYSTEM_TOOLS = frozenset(
     {"ls", "read_file", "write_file", "edit_file", "delete", "glob", "grep", "execute"}
@@ -46,6 +48,7 @@ def build_deep_agent_team(
     mcp_tools: Sequence[Any],
     registry: AgentRegistry,
     protector: PiiProtector,
+    spending_guard: ModelSpendingGuard,
     provider: str = "anthropic",
 ) -> Any:
     tools_by_name = {tool.name: tool for tool in mcp_tools}
@@ -65,6 +68,7 @@ def build_deep_agent_team(
                 "tools": [tools_by_name[tool] for tool in sorted(definition.tools)],
                 "middleware": [
                     ToolAccessMiddleware(definition.tools),
+                    ModelSpendingMiddleware(spending_guard, protector),
                     PrivacyGuardMiddleware(protector),
                 ],
             }
@@ -87,7 +91,9 @@ def build_deep_agent_team(
         middleware=[
             ToolAccessMiddleware(frozenset(lead.tools | {"task"})),
             PendingReviewStopMiddleware(),
+            ModelSpendingMiddleware(spending_guard, protector),
             PrivacyGuardMiddleware(protector),
         ],
         name="lead",
+        context_schema=RunContext,
     )

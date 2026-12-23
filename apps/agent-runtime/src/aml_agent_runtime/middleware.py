@@ -1,5 +1,5 @@
 import json
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
 from typing import Any
 
 from aml_contracts.privacy import PiiProtector
@@ -11,6 +11,8 @@ from langchain.agents.middleware import (
 )
 from langchain_core.messages import ToolMessage
 from langchain_core.tools import ToolException
+
+from .spending import BudgetExceeded, ModelSpendingGuard
 
 
 def _assert_message_clean(message: Any, protector: PiiProtector) -> None:
@@ -74,6 +76,74 @@ class ToolAccessMiddleware(AgentMiddleware):
         if tool_name not in self._allowed_tools:
             raise ToolException("Tool is not permitted for this agent role")
         return handler(request)
+
+
+class ModelSpendingMiddleware(AgentMiddleware):
+    def __init__(self, guard: ModelSpendingGuard, protector: PiiProtector):
+        super().__init__()
+        self._guard = guard
+        self._protector = protector
+
+    def _call_options(self, request: ModelRequest) -> tuple[str, list[Any], int, ModelRequest]:
+        runtime = request.runtime
+        context = runtime.context if runtime is not None else None
+        run_id = context.get("run_id") if isinstance(context, Mapping) else None
+        if not isinstance(run_id, str) or not run_id.strip():
+            raise BudgetExceeded("Run context is required before a model call")
+
+        for message in request.messages:
+            _assert_message_clean(message, self._protector)
+        if request.system_message is not None:
+            _assert_message_clean(request.system_message, self._protector)
+
+        model_settings = dict(request.model_settings or {})
+        configured_limit = model_settings.get("max_tokens")
+        model_limit = getattr(request.model, "max_tokens", None)
+        limits = [
+            self._guard.policy.max_output_tokens,
+            *(
+                limit
+                for limit in (configured_limit, model_limit)
+                if isinstance(limit, int) and not isinstance(limit, bool) and limit > 0
+            ),
+        ]
+        max_output_tokens = min(limits)
+        model_settings["max_tokens"] = max_output_tokens
+        budgeted_request = request.override(model_settings=model_settings)
+        messages = (
+            [request.system_message] if request.system_message is not None else []
+        ) + request.messages
+        return run_id, messages, max_output_tokens, budgeted_request
+
+    def wrap_model_call(
+        self,
+        request: ModelRequest,
+        handler: Callable[[ModelRequest], ModelResponse],
+    ) -> ModelResponse:
+        run_id, messages, output_limit, budgeted_request = self._call_options(request)
+        return self._guard.invoke_sync(
+            run_id,
+            request.model,
+            messages,
+            request.tools,
+            output_limit,
+            lambda: handler(budgeted_request),
+        )
+
+    async def awrap_model_call(
+        self,
+        request: ModelRequest,
+        handler: Callable[[ModelRequest], Awaitable[ModelResponse]],
+    ) -> ModelResponse:
+        run_id, messages, output_limit, budgeted_request = self._call_options(request)
+        return await self._guard.invoke_async(
+            run_id,
+            request.model,
+            messages,
+            request.tools,
+            output_limit,
+            lambda: handler(budgeted_request),
+        )
 
 
 class PendingReviewStopMiddleware(AgentMiddleware):

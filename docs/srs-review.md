@@ -49,8 +49,9 @@ alert ID, so a confused or injected agent could read any customer.
 `get_transactions` returns up to 2,000 rows. At an estimated 60 to 80 tokens a row, that is 120,000 to 160,000 tokens
 of the 200,000 allowed per run (NFR-04), and every later turn of that agent sends it again.
 
-**Fix:** return totals plus the rows that matter, page the rest at about 200 rows, and state whether cached tokens
-count towards the cap.
+**Decision:** cache-read and cache-creation tokens count at the full input rate; Anthropic's normalized input-token
+usage includes both. Transaction pagination remains a separate optimization. The runtime reserves the actual prompt
+token count and refuses a call if it would cross the 200,000-token run limit.
 
 ## Clarify during the build
 

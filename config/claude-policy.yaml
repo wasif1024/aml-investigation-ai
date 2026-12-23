@@ -1,5 +1,5 @@
 # The only place that sets a Claude model, price or spending cap (SRS 5.1 and NFR-04).
-# Nothing reads this file yet. Modelled on WindOps AI's claude-policy.yaml.
+# Keep this draft until governance approval and current provider pricing are verified.
 version: 1
 status: draft # the governance officer role approves it (GOV-01)
 
@@ -15,6 +15,7 @@ caps:
   run_tokens: 200000
   run_usd: 0.10
   project_usd: 10.00
+  call_output_tokens: 4096
 
 # USD per million tokens. Check against the pricing page before the first real run.
 pricing:

@@ -29,7 +29,7 @@ when configured with a persistent draft store; reviewer workflow and application
 remain incomplete.
 
 - [x] MCP gateway with seven case-scoped tools (local synthetic adapter; SRS 5.2, 5.3; NFR-07, NFR-12; review 3, 5, 6)
-- [ ] Spending caps per run and for the project, before the first real call; adapt WindOps `shared/claude` (NFR-04)
+- [x] Spending caps per run and for the project, reserved before planner, lead, and specialist model calls; draft pricing remains blocked until governance approval (NFR-04)
 - [ ] Free rehearsal mode with a scripted model; adapt WindOps ADR 0021 and 0027
 - [x] Deep Agents restricted to the allowlist, with a test (review 2)
 - [ ] CASE-01 Case states (review 4)

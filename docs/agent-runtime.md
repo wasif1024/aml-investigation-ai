@@ -65,6 +65,29 @@ SQLite is an interface implementation for local foundation work, not the product
 encrypted database integration. Deployments must supply a durable, access-controlled
 database path and retain plan records with the investigation audit trail.
 
+## Model spending controls
+
+Every `StructuredPlanGenerator` and `build_deep_agent_team` requires the same
+`ModelSpendingGuard`. It counts prompt and tool-schema tokens before generation, then
+atomically reserves the prompt plus the configured maximum output tokens in
+`SQLiteSpendingLedger`. The lead and all delegated specialists receive the same run context
+and ledger. Reservations enforce the per-run token and USD limits and the persistent
+project-wide USD limit before provider generation. SQLite's write transaction serializes
+concurrent reservations.
+
+The guard requires the model's token-count API, an approved model with explicit prices, and a
+non-empty run ID; missing context, token-count failures, unknown prices, or cap exhaustion
+stop the call. A failed generation or missing usage metadata leaves its full reservation
+charged. Successful calls settle against provider usage. Anthropic's normalized input count
+includes cache-read and cache-creation tokens, and the policy charges those at the full input
+rate. The token-count request itself sends the already-sanitized prompt to Anthropic's
+count-token endpoint, so it remains an outbound provider request.
+
+`SpendingPolicy.load("config/claude-policy.yaml")` refuses policies whose status is not
+`approved`. The checked-in policy is still a draft; its model pricing must be verified before
+governance approval and any live call. Use a persistent, project-shared ledger database path
+for all runs; an in-memory ledger is intentionally rejected.
+
 ## Privacy and tracing
 
 `PiiProtector` uses a run-scoped HMAC key of at least 32 bytes to tokenize configured
@@ -83,9 +106,8 @@ operations; enabling tracing through some other LangSmith client bypasses these 
 ## Not yet delivered
 
 - Production token issuance, reviewer API/UI, and end-to-end run wiring.
-- Spend caps, per-run limits, a rehearsal model, human approval, and
-  run-resume behavior.
-- Production persistence/encryption and audit integration for plans and traces.
+- Production persistence/encryption and audit integration for plans, spending, and traces.
+- A rehearsal model, human approval, and run-resume behavior.
 - End-to-end tests against the application services and a production tracing path.
 
 Run the foundation regression tests with `uv run pytest -q tests/test_secure_agent_foundation.py`.

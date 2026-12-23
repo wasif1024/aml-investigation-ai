@@ -8,12 +8,26 @@ from .planning import (
     run_planned_investigation,
 )
 from .registry import AgentRegistry, load_agent_registry
+from .spending import (
+    BudgetExceeded,
+    ModelPricing,
+    ModelSpendingGuard,
+    RunContext,
+    SpendingPolicy,
+    SQLiteSpendingLedger,
+)
 
 __all__ = [
     "AgentRegistry",
+    "BudgetExceeded",
     "InvestigationPlan",
+    "ModelPricing",
+    "ModelSpendingGuard",
     "PlanStep",
+    "RunContext",
     "SQLitePlanStore",
+    "SQLiteSpendingLedger",
+    "SpendingPolicy",
     "StructuredPlanGenerator",
     "build_deep_agent_team",
     "create_and_store_plan",

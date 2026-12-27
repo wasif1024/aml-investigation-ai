@@ -8,6 +8,7 @@ from .planning import (
     run_planned_investigation,
 )
 from .registry import AgentRegistry, load_agent_registry
+from .rehearsal import ScriptedChatModel
 from .spending import (
     BudgetExceeded,
     ModelPricing,
@@ -27,6 +28,7 @@ __all__ = [
     "RunContext",
     "SQLitePlanStore",
     "SQLiteSpendingLedger",
+    "ScriptedChatModel",
     "SpendingPolicy",
     "StructuredPlanGenerator",
     "build_deep_agent_team",

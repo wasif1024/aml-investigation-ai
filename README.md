@@ -37,6 +37,7 @@ cp .env.example .env   # then set the local passwords
 chmod 600 .env
 make up                # starts local infrastructure and imports the six-role Keycloak realm
 make check             # formatting, linting, secret checks, tests, and M1 evaluation
+make rehearse            # deterministic model-free structured-planning rehearsal
 ```
 
 See [local development setup](docs/local-development.md) for the realm and role setup; no

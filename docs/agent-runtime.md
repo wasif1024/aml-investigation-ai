@@ -88,6 +88,19 @@ count-token endpoint, so it remains an outbound provider request.
 governance approval and any live call. Use a persistent, project-shared ledger database path
 for all runs; an in-memory ledger is intentionally rejected.
 
+## Free rehearsal mode
+
+`ScriptedChatModel` consumes a fixed sequence of `AIMessage` or structured-plan JSON responses.
+It has no provider client, never reads an API key, and creates no spend reservations. Use it
+with `StructuredPlanGenerator` and `build_deep_agent_team` for deterministic offline rehearsals.
+The runtime bypasses model spending middleware for this model, but privacy, role-tool,
+and draft-stop middleware remain active.
+
+Run `make rehearse` to exercise a deterministic structured-investigation plan without external
+services. The agent foundation tests also demonstrate a lead delegation tool call and specialist
+response using the same scripted model. Rehearsal responses must remain synthetic and must not
+be represented as evidence or ground-truth evaluation results.
+
 ## Privacy and tracing
 
 `PiiProtector` uses a run-scoped HMAC key of at least 32 bytes to tokenize configured
@@ -107,7 +120,7 @@ operations; enabling tracing through some other LangSmith client bypasses these 
 
 - Production token issuance, reviewer API/UI, and end-to-end run wiring.
 - Production persistence/encryption and audit integration for plans, spending, and traces.
-- A rehearsal model, human approval, and run-resume behavior.
+- Human approval and run-resume behavior.
 - End-to-end tests against the application services and a production tracing path.
 
 Run the foundation regression tests with `uv run pytest -q tests/test_secure_agent_foundation.py`.

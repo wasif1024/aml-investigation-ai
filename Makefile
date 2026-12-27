@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help up down check format evaluate-m1 secrets-check
+.PHONY: help up down check format evaluate-m1 rehearse secrets-check
 
 help: ## Show the commands
 	@grep -E '^[a-z-]+:.*## ' Makefile | sed -E 's/:.*## /|/' | awk -F'|' '{printf "  %-8s %s\n", $$1, $$2}'
@@ -23,6 +23,9 @@ format: ## Apply formatting
 
 evaluate-m1: ## Run the deterministic Phase 1 M1 evaluation
 	uv run python -m aml_phase1.evaluation --seed 2026
+
+rehearse: ## Run a deterministic model-free agent-planning rehearsal
+	uv run python scripts/rehearse.py
 
 secrets-check: ## Check local secret-file hygiene without reading values
 	uv run python scripts/check_secrets.py

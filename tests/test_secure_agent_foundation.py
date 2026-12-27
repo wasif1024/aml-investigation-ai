@@ -11,9 +11,11 @@ from aml_agent_runtime import (
     ModelPricing,
     ModelSpendingGuard,
     PlanStep,
+    ScriptedChatModel,
     SpendingPolicy,
     SQLitePlanStore,
     SQLiteSpendingLedger,
+    StructuredPlanGenerator,
     build_deep_agent_team,
     create_and_store_plan,
     expected_tool_surface,
@@ -1133,6 +1135,73 @@ def test_plan_is_persisted_before_agent_invocation() -> None:
     )
 
     assert result == {"submitted": True}
+
+
+def test_scripted_rehearsal_plan_runs_without_model_or_spending_services() -> None:
+    plan_json = json.dumps(_plan().model_dump())
+    model = ScriptedChatModel([plan_json])
+    generator = StructuredPlanGenerator(
+        model,
+        [
+            "transaction_analyst",
+            "customer_profile_analyst",
+            "network_analyst",
+            "narrative_writer",
+        ],
+    )
+    registry = load_agent_registry()
+    store = _MemoryStore()
+
+    plan = asyncio.run(
+        create_and_store_plan(
+            "rehearsal-run",
+            "case-1",
+            "Review the supplied case evidence.",
+            registry,
+            _protector(),
+            generator,
+            store,
+        )
+    )
+
+    assert plan == _plan()
+    assert store.get("rehearsal-run", "case-1") == _plan()
+
+
+def test_scripted_rehearsal_agent_runs_tool_calls_without_an_api_key(tmp_path) -> None:
+    model = ScriptedChatModel(
+        [
+            AIMessage(
+                content="",
+                tool_calls=[
+                    {
+                        "name": "task",
+                        "args": {
+                            "subagent_type": "transaction_analyst",
+                            "description": "Review transaction evidence.",
+                        },
+                        "id": "rehearsal-task",
+                        "type": "tool_call",
+                    }
+                ],
+            ),
+            AIMessage(content="Scripted specialist analysis complete."),
+            AIMessage(content="Rehearsal analysis complete."),
+        ]
+    )
+    agent = build_deep_agent_team(
+        model,
+        _tools(),
+        load_agent_registry(),
+        _protector(),
+    )
+
+    result = agent.invoke(
+        {"messages": [HumanMessage(content="Review this case.")]},
+        context={"run_id": "rehearsal-run"},
+    )
+
+    assert result["messages"][-1].content == "Rehearsal analysis complete."
 
 
 def test_plan_rejects_missing_specialist_before_persisting() -> None:

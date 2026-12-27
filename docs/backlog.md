@@ -30,7 +30,7 @@ remain incomplete.
 
 - [x] MCP gateway with seven case-scoped tools (local synthetic adapter; SRS 5.2, 5.3; NFR-07, NFR-12; review 3, 5, 6)
 - [x] Spending caps per run and for the project, reserved before planner, lead, and specialist model calls; draft pricing remains blocked until governance approval (NFR-04)
-- [ ] Free rehearsal mode with a scripted model; adapt WindOps ADR 0021 and 0027
+- [x] Free rehearsal mode with a deterministic scripted model and no API key or spending reservation
 - [x] Deep Agents restricted to the allowlist, with a test (review 2)
 - [ ] CASE-01 Case states (review 4)
 - [ ] CASE-02 Assignment

@@ -63,3 +63,10 @@ backend checks each value against one cited item in the authenticated case and r
 summary from validated evidence. Limitations use approved codes rendered as fixed text. These
 checks use only case-scoped alerts, transactions, and configured rule metadata; evaluation
 ground truth remains offline-only.
+
+## Rehearsal boundary
+
+`make rehearse` uses `ScriptedChatModel` to produce a fixed, synthetic investigation plan.
+It does not call Claude, require an API key, create spending reservations, or consume
+evaluation labels. Scripted rehearsals demonstrate runtime behavior only; they are not case
+evidence, model quality measurements, or ground-truth detections.

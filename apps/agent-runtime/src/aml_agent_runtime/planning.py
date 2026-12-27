@@ -87,11 +87,19 @@ class StructuredPlanGenerator:
         self,
         model: BaseChatModel,
         specialists: Sequence[str],
-        spending_guard: ModelSpendingGuard,
+        spending_guard: ModelSpendingGuard | None = None,
     ):
-        self._model = model.bind(
-            max_tokens=spending_guard.policy.max_output_tokens
-        ).with_structured_output(InvestigationPlan, include_raw=True)
+        if getattr(model, "_is_rehearsal", False):
+            self._model = model.with_structured_output(
+                InvestigationPlan,
+                include_raw=True,
+            )
+        else:
+            if spending_guard is None:
+                raise ValueError("A live model requires a model spending guard")
+            self._model = model.bind(
+                max_tokens=spending_guard.policy.max_output_tokens
+            ).with_structured_output(InvestigationPlan, include_raw=True)
         self._base_model = model
         self._spending_guard = spending_guard
         self._specialists = tuple(specialists)
@@ -108,15 +116,20 @@ class StructuredPlanGenerator:
             ),
             HumanMessage(content=case_brief),
         ]
-        result = await self._spending_guard.invoke_async(
-            run_id=run_id,
-            model=self._base_model,
-            messages=messages,
-            tools=[InvestigationPlan],
-            max_output_tokens=self._spending_guard.policy.max_output_tokens,
-            invoke=lambda: self._model.ainvoke(messages),
-            usage_source=lambda structured_result: structured_result.get("raw"),
-        )
+        if getattr(self._base_model, "_is_rehearsal", False):
+            result = await self._model.ainvoke(messages)
+        else:
+            if self._spending_guard is None:
+                raise ValueError("A live model requires a model spending guard")
+            result = await self._spending_guard.invoke_async(
+                run_id=run_id,
+                model=self._base_model,
+                messages=messages,
+                tools=[InvestigationPlan],
+                max_output_tokens=self._spending_guard.policy.max_output_tokens,
+                invoke=lambda: self._model.ainvoke(messages),
+                usage_source=lambda structured_result: structured_result.get("raw"),
+            )
         if not isinstance(result, dict) or result.get("parsed") is None:
             raise ValueError("Model did not return a valid structured investigation plan")
         return InvestigationPlan.model_validate(result["parsed"])

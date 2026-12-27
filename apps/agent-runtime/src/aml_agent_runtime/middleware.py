@@ -120,6 +120,8 @@ class ModelSpendingMiddleware(AgentMiddleware):
         request: ModelRequest,
         handler: Callable[[ModelRequest], ModelResponse],
     ) -> ModelResponse:
+        if getattr(request.model, "_is_rehearsal", False):
+            return handler(request)
         run_id, messages, output_limit, budgeted_request = self._call_options(request)
         return self._guard.invoke_sync(
             run_id,
@@ -135,6 +137,8 @@ class ModelSpendingMiddleware(AgentMiddleware):
         request: ModelRequest,
         handler: Callable[[ModelRequest], Awaitable[ModelResponse]],
     ) -> ModelResponse:
+        if getattr(request.model, "_is_rehearsal", False):
+            return await handler(request)
         run_id, messages, output_limit, budgeted_request = self._call_options(request)
         return await self._guard.invoke_async(
             run_id,

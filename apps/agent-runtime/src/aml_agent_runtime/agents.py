@@ -48,9 +48,11 @@ def build_deep_agent_team(
     mcp_tools: Sequence[Any],
     registry: AgentRegistry,
     protector: PiiProtector,
-    spending_guard: ModelSpendingGuard,
+    spending_guard: ModelSpendingGuard | None = None,
     provider: str = "anthropic",
 ) -> Any:
+    if spending_guard is None and not getattr(model, "_is_rehearsal", False):
+        raise ValueError("A live model requires a model spending guard")
     tools_by_name = {tool.name: tool for tool in mcp_tools}
     if len(tools_by_name) != len(mcp_tools) or set(tools_by_name) != ALL_TOOLS:
         raise ValueError("MCP server must expose exactly the seven reviewed AML tools")
@@ -68,7 +70,11 @@ def build_deep_agent_team(
                 "tools": [tools_by_name[tool] for tool in sorted(definition.tools)],
                 "middleware": [
                     ToolAccessMiddleware(definition.tools),
-                    ModelSpendingMiddleware(spending_guard, protector),
+                    *(
+                        [ModelSpendingMiddleware(spending_guard, protector)]
+                        if spending_guard is not None
+                        else []
+                    ),
                     PrivacyGuardMiddleware(protector),
                 ],
             }
@@ -91,7 +97,11 @@ def build_deep_agent_team(
         middleware=[
             ToolAccessMiddleware(frozenset(lead.tools | {"task"})),
             PendingReviewStopMiddleware(),
-            ModelSpendingMiddleware(spending_guard, protector),
+            *(
+                [ModelSpendingMiddleware(spending_guard, protector)]
+                if spending_guard is not None
+                else []
+            ),
             PrivacyGuardMiddleware(protector),
         ],
         name="lead",

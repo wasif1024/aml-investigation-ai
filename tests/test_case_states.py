@@ -207,3 +207,93 @@ def test_info_request_and_role_boundaries_are_enforced(tmp_path) -> None:
             role="mlro",
             actor_id="mlro-1",
         )
+
+
+def test_assignment_queue_and_l2_reassignment(tmp_path) -> None:
+    store = _store(tmp_path)
+    store.create(case_id="case-1", customer_id="customer-1", alert_ids=("alert-1",))
+    store.create(case_id="case-2", customer_id="customer-2", alert_ids=("alert-2",))
+
+    assert {record.case_id for record in store.list_unassigned()} == {"case-1", "case-2"}
+
+    assigned = store.transition(
+        case_id="case-1",
+        action=CaseAction.ASSIGN,
+        role="l2_senior_investigator",
+        actor_id="l2-1",
+        assigned_to="l1-old",
+        reason="Initial workload assignment",
+    )
+    assert assigned.assigned_role == "l1_investigator"
+    assert assigned.assigned_to == "l1-old"
+    assert [record.case_id for record in store.list_assigned("l1-old")] == ["case-1"]
+    assert [record.case_id for record in store.list_unassigned()] == ["case-2"]
+
+    reassigned = store.transition(
+        case_id="case-1",
+        action=CaseAction.REASSIGN,
+        role="l2_senior_investigator",
+        actor_id="l2-2",
+        assigned_to="l1-new",
+        reason="Coverage change",
+    )
+    assert reassigned.assigned_role == "l1_investigator"
+    assert reassigned.assigned_to == "l1-new"
+    assert [record.case_id for record in store.list_assigned("l1-old")] == []
+    assert [record.case_id for record in store.list_assigned("l1-new")] == ["case-1"]
+
+    history = store.assignment_history("case-1")
+    assert [event["action"] for event in history] == ["assign", "reassign"]
+    assert history[0]["role"] == "l2_senior_investigator"
+    assert history[1]["actor_id"] == "l2-2"
+    assert history[0]["assigned_to"] == "l1-old"
+    assert history[1]["assigned_to"] == "l1-new"
+
+
+def test_assignment_role_limits_and_terminal_reassignment(tmp_path) -> None:
+    store = _store(tmp_path)
+    store.create(case_id="case-1", customer_id="customer-1", alert_ids=("alert-1",))
+
+    with pytest.raises(CaseTransitionError, match="Only L2"):
+        store.transition(
+            case_id="case-1",
+            action=CaseAction.REASSIGN,
+            role="l1_investigator",
+            actor_id="l1-1",
+            assigned_to="l1-2",
+        )
+
+    store.transition(
+        case_id="case-1",
+        action=CaseAction.ASSIGN,
+        role="l1_investigator",
+        actor_id="l1-1",
+        assigned_to="l1-1",
+    )
+    store.transition(
+        case_id="case-1",
+        action=CaseAction.START_RUN,
+        role="l1_investigator",
+        actor_id="l1-1",
+    )
+    store.transition(
+        case_id="case-1",
+        action=CaseAction.SUBMIT_DRAFT,
+        role="l1_investigator",
+        actor_id="l1-1",
+    )
+    store.transition(
+        case_id="case-1",
+        action=CaseAction.CLOSE_FALSE_POSITIVE,
+        role="l1_investigator",
+        actor_id="l1-1",
+    )
+
+    with pytest.raises(CaseTransitionError, match="terminal case"):
+        store.transition(
+            case_id="case-1",
+            action=CaseAction.REASSIGN,
+            role="l2_senior_investigator",
+            actor_id="l2-1",
+            assigned_to="l1-2",
+        )

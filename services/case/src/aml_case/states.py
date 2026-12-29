@@ -22,6 +22,7 @@ class CaseState(StrEnum):
 
 class CaseAction(StrEnum):
     ASSIGN = "assign"
+    REASSIGN = "reassign"
     START_RUN = "start_run"
     SUBMIT_DRAFT = "submit_draft"
     REQUEST_INFORMATION = "request_information"
@@ -154,10 +155,15 @@ class SQLiteCaseStore:
                     role TEXT NOT NULL,
                     actor_id TEXT NOT NULL,
                     occurred_at TEXT NOT NULL,
-                    reason TEXT
+                    reason TEXT,
+                    assigned_to TEXT
                 )
                 """
             )
+            try:
+                connection.execute("ALTER TABLE case_transitions ADD COLUMN assigned_to TEXT")
+            except sqlite3.OperationalError:
+                pass
 
     def create(
         self,
@@ -211,6 +217,84 @@ class SQLiteCaseStore:
             assigned_to=row[5],
         )
 
+    def list_assigned(self, assigned_to: str) -> tuple[CaseRecord, ...]:
+        if not assigned_to.strip():
+            raise CaseTransitionError("An assignee ID is required")
+        terminal = tuple(state.value for state in TERMINAL_STATES)
+        placeholders = ",".join("?" for _ in terminal)
+        with sqlite3.connect(self._database_path) as connection:
+            rows = connection.execute(
+                f"""
+                SELECT case_id, customer_id, state, alert_ids_json, manual_work,
+                       assigned_role, assigned_to
+                FROM cases
+                WHERE assigned_to = ? AND state NOT IN ({placeholders})
+                ORDER BY case_id
+                """,
+                (assigned_to, *terminal),
+            ).fetchall()
+        return tuple(
+            CaseRecord(
+                case_id=row[0],
+                customer_id=row[1],
+                state=CaseState(row[2]),
+                alert_ids=tuple(json.loads(row[3])),
+                manual_work=bool(row[4]),
+                assigned_role=row[5],
+                assigned_to=row[6],
+            )
+            for row in rows
+        )
+
+    def list_unassigned(self) -> tuple[CaseRecord, ...]:
+        with sqlite3.connect(self._database_path) as connection:
+            rows = connection.execute(
+                """
+                SELECT case_id, customer_id, state, alert_ids_json, manual_work,
+                       assigned_role, assigned_to
+                FROM cases
+                WHERE assigned_to IS NULL
+                ORDER BY case_id
+                """
+            ).fetchall()
+        return tuple(
+            CaseRecord(
+                case_id=row[0],
+                customer_id=row[1],
+                state=CaseState(row[2]),
+                alert_ids=tuple(json.loads(row[3])),
+                manual_work=bool(row[4]),
+                assigned_role=row[5],
+                assigned_to=row[6],
+            )
+            for row in rows
+        )
+
+    def assignment_history(self, case_id: str) -> tuple[dict[str, str | None], ...]:
+        with sqlite3.connect(self._database_path) as connection:
+            rows = connection.execute(
+                """
+                SELECT from_state, to_state, action, role, actor_id, occurred_at, reason, assigned_to
+                FROM case_transitions
+                WHERE case_id = ? AND action IN ('assign', 'reassign')
+                ORDER BY transition_id
+                """,
+                (case_id,),
+            ).fetchall()
+        return tuple(
+            {
+                "from_state": row[0],
+                "to_state": row[1],
+                "action": row[2],
+                "role": row[3],
+                "actor_id": row[4],
+                "occurred_at": row[5],
+                "reason": row[6],
+                "assigned_to": row[7],
+            }
+            for row in rows
+        )
+
     def transition(
         self,
         *,
@@ -224,6 +308,52 @@ class SQLiteCaseStore:
         if not actor_id.strip():
             raise CaseTransitionError("A non-empty actor ID is required")
         action = CaseAction(action)
+        if action == CaseAction.REASSIGN:
+            if role != "l2_senior_investigator":
+                raise CaseTransitionError("Only L2 may reassign an open case")
+            if not assigned_to:
+                raise CaseTransitionError("Reassignment requires an assignee")
+            with sqlite3.connect(self._database_path, timeout=30) as connection:
+                connection.execute("BEGIN IMMEDIATE")
+                row = connection.execute(
+                    "SELECT state FROM cases WHERE case_id = ?",
+                    (case_id,),
+                ).fetchone()
+                if row is None:
+                    raise CaseTransitionError(f"Unknown case: {case_id}")
+                current_state = CaseState(row[0])
+                if current_state in TERMINAL_STATES:
+                    raise CaseTransitionError("A terminal case cannot be reassigned")
+                occurred_at = datetime.now(UTC).isoformat()
+                connection.execute(
+                    """
+                    UPDATE cases
+                    SET assigned_role = 'l1_investigator', assigned_to = ?
+                    WHERE case_id = ?
+                    """,
+                    (assigned_to, case_id),
+                )
+                connection.execute(
+                    """
+                    INSERT INTO case_transitions
+                        (case_id, from_state, to_state, action, role, actor_id, occurred_at, reason, assigned_to)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        case_id,
+                        current_state,
+                        current_state,
+                        action,
+                        role,
+                        actor_id,
+                        occurred_at,
+                        reason,
+                        assigned_to,
+                    ),
+                )
+                connection.commit()
+            return self.get(case_id)
+
         role_spec = _TRANSITIONS.get(action)
         if role_spec is None:
             raise CaseTransitionError(f"Unsupported case action: {action}")
@@ -251,7 +381,7 @@ class SQLiteCaseStore:
             if action == CaseAction.ASSIGN:
                 if not assigned_to:
                     raise CaseTransitionError("Assignment requires an assignee")
-                assigned_role = role
+                assigned_role = "l1_investigator"
             else:
                 assigned_role = row[1]
                 assigned_to = row[2]
@@ -268,8 +398,8 @@ class SQLiteCaseStore:
             connection.execute(
                 """
                 INSERT INTO case_transitions
-                    (case_id, from_state, to_state, action, role, actor_id, occurred_at, reason)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    (case_id, from_state, to_state, action, role, actor_id, occurred_at, reason, assigned_to)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     case_id,
@@ -280,6 +410,7 @@ class SQLiteCaseStore:
                     actor_id,
                     occurred_at,
                     reason,
+                    assigned_to,
                 ),
             )
             connection.commit()
@@ -312,8 +443,8 @@ class SQLiteCaseStore:
             connection.execute(
                 """
                 INSERT INTO case_transitions
-                    (case_id, from_state, to_state, action, role, actor_id, occurred_at, reason)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    (case_id, from_state, to_state, action, role, actor_id, occurred_at, reason, assigned_to)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL)
                 """,
                 (
                     case_id,

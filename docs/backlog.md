@@ -33,7 +33,7 @@ remain incomplete.
 - [x] Free rehearsal mode with a deterministic scripted model and no API key or spending reservation
 - [x] Deep Agents restricted to the allowlist, with a test (review 2)
 - [x] CASE-01 Case states, role-authorized transitions, stopped-run flag, and open/terminal case alert policy (review 4)
-- [ ] CASE-02 Assignment
+- [x] CASE-02 Assignment: persistent owner, L2 reassignment, queues, and audit history
 - [ ] AGT-01 Owner starts a run
 - [x] AGT-02 Stored plan foundation; persist before invoking the lead
 - [ ] AGT-03 Delegation, with data only through MCP

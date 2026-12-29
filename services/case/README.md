@@ -20,3 +20,10 @@ The service defines:
   and must create a separate case.
 
 State transitions are serialized atomically and append an immutable transition-history row.
+
+## Assignment
+
+An L1 or L2 assigning a new case sets `Assigned` and records the assigned L1. L2 may reassign
+an open case to another L1, and reassignment leaves the case in its current state. Assignment
+queues are available for a specific assignee and for unassigned cases. Assignment history
+records the actor, action, time, reason, and assignee. Terminal cases cannot be reassigned.

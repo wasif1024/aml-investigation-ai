@@ -9,6 +9,7 @@ dependencies = []
 [dependency-groups]
 dev = [
     "aml-agent-runtime",
+    "aml-case-service",
     "aml-contracts",
     "aml-mcp-gateway",
     "aml-phase1",
@@ -25,10 +26,12 @@ members = [
     "packages/contracts",
     "packages/phase1",
     "services/mcp-gateway",
+    "services/case",
 ]
 
 [tool.uv.sources]
 aml-agent-runtime = { workspace = true }
+aml-case-service = { workspace = true }
 aml-contracts = { workspace = true }
 aml-mcp-gateway = { workspace = true }
 aml-phase1 = { workspace = true }

@@ -2,4 +2,21 @@
 
 Case states, assignment and alert grouping. Covers DET-04 and CASE-01 to CASE-03.
 
-Status: Initial alert-to-case grouping implemented in `packages/phase1`.
+Status: CASE-01 state transitions and persistent SQLite foundation are implemented.
+
+## State and role model
+
+The service defines:
+
+- `New`, `Assigned`, `In review`, `Pending review`, `Info requested`, `L2 review`,
+  `MLRO review`, and three terminal states.
+- Explicit role-authorized transitions. `manual_work` is a flag, not a state; a stopped
+  run preserves the prior case state.
+- L2 rejection returns the case to `Pending review`. MLRO rejection also returns it to
+  `Pending review`.
+- MLRO approval closes the case as `Closed escalated`. L1/L2 may close a reviewed case as
+  false positive or as closed without escalation.
+- A new alert stays on the existing open case. A new alert on a terminal case is rejected
+  and must create a separate case.
+
+State transitions are serialized atomically and append an immutable transition-history row.

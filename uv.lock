@@ -5,6 +5,7 @@ requires-python = "==3.13.*"
 [manifest]
 members = [
     "aml-agent-runtime",
+    "aml-case-service",
     "aml-contracts",
     "aml-investigation-ai",
     "aml-mcp-gateway",
@@ -49,6 +50,11 @@ requires-dist = [
 ]
 
 [[package]]
+name = "aml-case-service"
+version = "0.1.0"
+source = { editable = "services/case" }
+
+[[package]]
 name = "aml-contracts"
 version = "0.1.0"
 source = { editable = "packages/contracts" }
@@ -61,6 +67,7 @@ source = { virtual = "." }
 [package.dev-dependencies]
 dev = [
     { name = "aml-agent-runtime" },
+    { name = "aml-case-service" },
     { name = "aml-contracts" },
     { name = "aml-mcp-gateway" },
     { name = "aml-phase1" },
@@ -73,6 +80,7 @@ dev = [
 [package.metadata.requires-dev]
 dev = [
     { name = "aml-agent-runtime", editable = "apps/agent-runtime" },
+    { name = "aml-case-service", editable = "services/case" },
     { name = "aml-contracts", editable = "packages/contracts" },
     { name = "aml-mcp-gateway", editable = "services/mcp-gateway" },
     { name = "aml-phase1", editable = "packages/phase1" },

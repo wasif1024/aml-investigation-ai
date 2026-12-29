@@ -1,0 +1,356 @@
+import json
+import sqlite3
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from enum import StrEnum
+from pathlib import Path
+from typing import Literal
+
+
+class CaseState(StrEnum):
+    NEW = "New"
+    ASSIGNED = "Assigned"
+    IN_REVIEW = "In review"
+    PENDING_REVIEW = "Pending review"
+    INFO_REQUESTED = "Info requested"
+    L2_REVIEW = "L2 review"
+    MLRO_REVIEW = "MLRO review"
+    CLOSED_FALSE_POSITIVE = "Closed false positive"
+    CLOSED_NO_ESCALATION = "Closed no escalation"
+    CLOSED_ESCALATED = "Closed escalated"
+
+
+class CaseAction(StrEnum):
+    ASSIGN = "assign"
+    START_RUN = "start_run"
+    SUBMIT_DRAFT = "submit_draft"
+    REQUEST_INFORMATION = "request_information"
+    PROPOSE_ESCALATION = "propose_escalation"
+    RETURN_TO_REVIEW = "return_to_review"
+    APPROVE_L2 = "approve_l2"
+    REJECT_L2 = "reject_l2"
+    APPROVE_MLRO = "approve_mlro"
+    REJECT_MLRO = "reject_mlro"
+    CLOSE_FALSE_POSITIVE = "close_false_positive"
+    CLOSE_NO_ESCALATION = "close_no_escalation"
+    STOP_RUN = "stop_run"
+
+
+CaseRole = Literal["l1_investigator", "l2_senior_investigator", "mlro"]
+
+TERMINAL_STATES = frozenset(
+    {
+        CaseState.CLOSED_FALSE_POSITIVE,
+        CaseState.CLOSED_NO_ESCALATION,
+        CaseState.CLOSED_ESCALATED,
+    }
+)
+
+_TRANSITIONS: dict[
+    CaseAction,
+    tuple[CaseState, frozenset[CaseRole], CaseState],
+] = {
+    CaseAction.ASSIGN: (
+        CaseState.NEW,
+        frozenset({"l1_investigator", "l2_senior_investigator"}),
+        CaseState.ASSIGNED,
+    ),
+    CaseAction.START_RUN: (CaseState.ASSIGNED, frozenset({"l1_investigator"}), CaseState.IN_REVIEW),
+    CaseAction.SUBMIT_DRAFT: (
+        CaseState.IN_REVIEW,
+        frozenset({"l1_investigator"}),
+        CaseState.PENDING_REVIEW,
+    ),
+    CaseAction.REQUEST_INFORMATION: (
+        CaseState.PENDING_REVIEW,
+        frozenset({"l1_investigator", "l2_senior_investigator"}),
+        CaseState.INFO_REQUESTED,
+    ),
+    CaseAction.PROPOSE_ESCALATION: (
+        CaseState.PENDING_REVIEW,
+        frozenset({"l1_investigator"}),
+        CaseState.L2_REVIEW,
+    ),
+    CaseAction.RETURN_TO_REVIEW: (
+        CaseState.INFO_REQUESTED,
+        frozenset({"l1_investigator"}),
+        CaseState.IN_REVIEW,
+    ),
+    CaseAction.APPROVE_L2: (
+        CaseState.L2_REVIEW,
+        frozenset({"l2_senior_investigator"}),
+        CaseState.MLRO_REVIEW,
+    ),
+    CaseAction.REJECT_L2: (
+        CaseState.L2_REVIEW,
+        frozenset({"l2_senior_investigator"}),
+        CaseState.PENDING_REVIEW,
+    ),
+    CaseAction.APPROVE_MLRO: (
+        CaseState.MLRO_REVIEW,
+        frozenset({"mlro"}),
+        CaseState.CLOSED_ESCALATED,
+    ),
+    CaseAction.REJECT_MLRO: (
+        CaseState.MLRO_REVIEW,
+        frozenset({"mlro"}),
+        CaseState.PENDING_REVIEW,
+    ),
+    CaseAction.CLOSE_FALSE_POSITIVE: (
+        CaseState.PENDING_REVIEW,
+        frozenset({"l1_investigator", "l2_senior_investigator"}),
+        CaseState.CLOSED_FALSE_POSITIVE,
+    ),
+    CaseAction.CLOSE_NO_ESCALATION: (
+        CaseState.PENDING_REVIEW,
+        frozenset({"l1_investigator", "l2_senior_investigator"}),
+        CaseState.CLOSED_NO_ESCALATION,
+    ),
+}
+
+
+class CaseTransitionError(ValueError):
+    pass
+
+
+@dataclass(frozen=True)
+class CaseRecord:
+    case_id: str
+    customer_id: str
+    state: CaseState
+    alert_ids: tuple[str, ...]
+    manual_work: bool = False
+    assigned_role: CaseRole | None = None
+    assigned_to: str | None = None
+
+
+class SQLiteCaseStore:
+    def __init__(self, database_path: str | Path):
+        self._database_path = str(database_path)
+        if not self._database_path or self._database_path == ":memory:":
+            raise ValueError("SQLiteCaseStore requires a persistent, file-backed database")
+        with sqlite3.connect(self._database_path) as connection:
+            connection.execute(
+                """
+                CREATE TABLE IF NOT EXISTS cases (
+                    case_id TEXT PRIMARY KEY,
+                    customer_id TEXT NOT NULL,
+                    state TEXT NOT NULL,
+                    alert_ids_json TEXT NOT NULL,
+                    manual_work INTEGER NOT NULL DEFAULT 0,
+                    assigned_role TEXT,
+                    assigned_to TEXT
+                )
+                """
+            )
+            connection.execute(
+                """
+                CREATE TABLE IF NOT EXISTS case_transitions (
+                    transition_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    case_id TEXT NOT NULL,
+                    from_state TEXT NOT NULL,
+                    to_state TEXT NOT NULL,
+                    action TEXT NOT NULL,
+                    role TEXT NOT NULL,
+                    actor_id TEXT NOT NULL,
+                    occurred_at TEXT NOT NULL,
+                    reason TEXT
+                )
+                """
+            )
+
+    def create(
+        self,
+        *,
+        case_id: str,
+        customer_id: str,
+        alert_ids: tuple[str, ...],
+    ) -> CaseRecord:
+        record = CaseRecord(
+            case_id=case_id,
+            customer_id=customer_id,
+            state=CaseState.NEW,
+            alert_ids=tuple(alert_ids),
+        )
+        with sqlite3.connect(self._database_path) as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            connection.execute(
+                """
+                INSERT INTO cases
+                    (case_id, customer_id, state, alert_ids_json, manual_work)
+                VALUES (?, ?, ?, ?, 0)
+                """,
+                (
+                    record.case_id,
+                    record.customer_id,
+                    record.state,
+                    json.dumps(list(record.alert_ids), separators=(",", ":")),
+                ),
+            )
+        return record
+
+    def get(self, case_id: str) -> CaseRecord | None:
+        with sqlite3.connect(self._database_path) as connection:
+            row = connection.execute(
+                """
+                SELECT customer_id, state, alert_ids_json, manual_work,
+                       assigned_role, assigned_to
+                FROM cases WHERE case_id = ?
+                """,
+                (case_id,),
+            ).fetchone()
+        if row is None:
+            return None
+        return CaseRecord(
+            case_id=case_id,
+            customer_id=row[0],
+            state=CaseState(row[1]),
+            alert_ids=tuple(json.loads(row[2])),
+            manual_work=bool(row[3]),
+            assigned_role=row[4],
+            assigned_to=row[5],
+        )
+
+    def transition(
+        self,
+        *,
+        case_id: str,
+        action: CaseAction,
+        role: CaseRole,
+        actor_id: str,
+        reason: str | None = None,
+        assigned_to: str | None = None,
+    ) -> CaseRecord:
+        if not actor_id.strip():
+            raise CaseTransitionError("A non-empty actor ID is required")
+        action = CaseAction(action)
+        role_spec = _TRANSITIONS.get(action)
+        if role_spec is None:
+            raise CaseTransitionError(f"Unsupported case action: {action}")
+        expected_state, allowed_roles, next_state = role_spec
+        if role not in allowed_roles:
+            raise CaseTransitionError(f"{role} cannot perform {action} in state {expected_state}")
+
+        with sqlite3.connect(self._database_path, timeout=30) as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute(
+                """
+                SELECT state, assigned_role, assigned_to
+                FROM cases WHERE case_id = ?
+                """,
+                (case_id,),
+            ).fetchone()
+            if row is None:
+                raise CaseTransitionError(f"Unknown case: {case_id}")
+            current_state = CaseState(row[0])
+            if current_state != expected_state:
+                raise CaseTransitionError(
+                    f"Cannot perform {action} in state {current_state}; requires {expected_state}"
+                )
+
+            if action == CaseAction.ASSIGN:
+                if not assigned_to:
+                    raise CaseTransitionError("Assignment requires an assignee")
+                assigned_role = role
+            else:
+                assigned_role = row[1]
+                assigned_to = row[2]
+
+            occurred_at = datetime.now(UTC).isoformat()
+            connection.execute(
+                """
+                UPDATE cases
+                SET state = ?, assigned_role = ?, assigned_to = ?
+                WHERE case_id = ?
+                """,
+                (next_state, assigned_role, assigned_to, case_id),
+            )
+            connection.execute(
+                """
+                INSERT INTO case_transitions
+                    (case_id, from_state, to_state, action, role, actor_id, occurred_at, reason)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    case_id,
+                    expected_state,
+                    next_state,
+                    action,
+                    role,
+                    actor_id,
+                    occurred_at,
+                    reason,
+                ),
+            )
+            connection.commit()
+        return self.get(case_id)
+
+    def stop_run(
+        self,
+        *,
+        case_id: str,
+        actor_id: str,
+        role: CaseRole,
+        reason: str,
+    ) -> CaseRecord:
+        if not reason.strip():
+            raise CaseTransitionError("Stopped-run reason is required")
+        with sqlite3.connect(self._database_path, timeout=30) as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute(
+                "SELECT state FROM cases WHERE case_id = ?", (case_id,)
+            ).fetchone()
+            if row is None:
+                raise CaseTransitionError(f"Unknown case: {case_id}")
+            current_state = CaseState(row[0])
+            if current_state in TERMINAL_STATES:
+                raise CaseTransitionError("A terminal case cannot enter manual work")
+            connection.execute(
+                "UPDATE cases SET manual_work = 1 WHERE case_id = ?",
+                (case_id,),
+            )
+            connection.execute(
+                """
+                INSERT INTO case_transitions
+                    (case_id, from_state, to_state, action, role, actor_id, occurred_at, reason)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    case_id,
+                    current_state,
+                    current_state,
+                    CaseAction.STOP_RUN,
+                    role,
+                    actor_id,
+                    datetime.now(UTC).isoformat(),
+                    reason,
+                ),
+            )
+            connection.commit()
+        return self.get(case_id)
+
+    def add_alert(self, *, case_id: str, alert_id: str) -> CaseRecord:
+        if not alert_id.strip():
+            raise CaseTransitionError("A non-empty alert ID is required")
+        with sqlite3.connect(self._database_path, timeout=30) as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute(
+                "SELECT state, alert_ids_json FROM cases WHERE case_id = ?",
+                (case_id,),
+            ).fetchone()
+            if row is None:
+                raise CaseTransitionError(f"Unknown case: {case_id}")
+            state = CaseState(row[0])
+            if state in TERMINAL_STATES:
+                raise CaseTransitionError(
+                    "A new alert cannot be added to a terminal case; create a new case"
+                )
+            alert_ids = list(json.loads(row[1]))
+            if alert_id not in alert_ids:
+                alert_ids.append(alert_id)
+            connection.execute(
+                "UPDATE cases SET alert_ids_json = ? WHERE case_id = ?",
+                (json.dumps(alert_ids, separators=(",", ":")), case_id),
+            )
+            connection.commit()
+        return self.get(case_id)

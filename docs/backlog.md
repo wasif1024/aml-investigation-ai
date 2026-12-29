@@ -32,7 +32,7 @@ remain incomplete.
 - [x] Spending caps per run and for the project, reserved before planner, lead, and specialist model calls; draft pricing remains blocked until governance approval (NFR-04)
 - [x] Free rehearsal mode with a deterministic scripted model and no API key or spending reservation
 - [x] Deep Agents restricted to the allowlist, with a test (review 2)
-- [ ] CASE-01 Case states (review 4)
+- [x] CASE-01 Case states, role-authorized transitions, stopped-run flag, and open/terminal case alert policy (review 4)
 - [ ] CASE-02 Assignment
 - [ ] AGT-01 Owner starts a run
 - [x] AGT-02 Stored plan foundation; persist before invoking the lead

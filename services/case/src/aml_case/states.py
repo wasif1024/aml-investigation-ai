@@ -125,6 +125,21 @@ class CaseRecord:
     assigned_to: str | None = None
 
 
+class RunStatus(StrEnum):
+    RUNNING = "Running"
+    STOPPED = "Stopped"
+    PENDING_REVIEW = "Pending review"
+
+
+@dataclass(frozen=True)
+class InvestigationRun:
+    run_id: str
+    case_id: str
+    owner_id: str
+    status: RunStatus
+    started_at: str
+
+
 class SQLiteCaseStore:
     def __init__(self, database_path: str | Path):
         self._database_path = str(database_path)
@@ -164,6 +179,17 @@ class SQLiteCaseStore:
                 connection.execute("ALTER TABLE case_transitions ADD COLUMN assigned_to TEXT")
             except sqlite3.OperationalError:
                 pass
+            connection.execute(
+                """
+                CREATE TABLE IF NOT EXISTS investigation_runs (
+                    run_id TEXT PRIMARY KEY,
+                    case_id TEXT NOT NULL,
+                    owner_id TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    started_at TEXT NOT NULL
+                )
+                """
+            )
 
     def create(
         self,
@@ -293,6 +319,103 @@ class SQLiteCaseStore:
                 "assigned_to": row[7],
             }
             for row in rows
+        )
+
+    def start_investigation_run(
+        self,
+        *,
+        run_id: str,
+        case_id: str,
+        owner_id: str,
+        reason: str | None = None,
+    ) -> InvestigationRun:
+        if not run_id.strip():
+            raise CaseTransitionError("A non-empty run ID is required")
+        if not owner_id.strip():
+            raise CaseTransitionError("A non-empty owner ID is required")
+        started_at = datetime.now(UTC).isoformat()
+        with sqlite3.connect(self._database_path, timeout=30) as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            case_row = connection.execute(
+                """
+                SELECT state, assigned_role, assigned_to
+                FROM cases WHERE case_id = ?
+                """,
+                (case_id,),
+            ).fetchone()
+            if case_row is None:
+                raise CaseTransitionError(f"Unknown case: {case_id}")
+            active = connection.execute(
+                """
+                SELECT run_id FROM investigation_runs
+                WHERE case_id = ? AND status = 'Running'
+                """,
+                (case_id,),
+            ).fetchone()
+            if active is not None:
+                raise CaseTransitionError(f"Case {case_id} already has an active investigation run")
+            state = CaseState(case_row[0])
+            if state != CaseState.ASSIGNED:
+                raise CaseTransitionError(f"Case {case_id} must be Assigned before starting a run")
+            if case_row[1] != "l1_investigator" or case_row[2] != owner_id:
+                raise CaseTransitionError(
+                    "Only the assigned L1 investigator may start this case's run"
+                )
+            duplicate = connection.execute(
+                "SELECT run_id FROM investigation_runs WHERE run_id = ?",
+                (run_id,),
+            ).fetchone()
+            if duplicate is not None:
+                raise CaseTransitionError(f"Run ID already exists: {run_id}")
+
+            connection.execute(
+                "UPDATE cases SET state = 'In review' WHERE case_id = ?",
+                (case_id,),
+            )
+            connection.execute(
+                """
+                INSERT INTO investigation_runs
+                    (run_id, case_id, owner_id, status, started_at)
+                VALUES (?, ?, ?, 'Running', ?)
+                """,
+                (run_id, case_id, owner_id, started_at),
+            )
+            connection.execute(
+                """
+                INSERT INTO case_transitions
+                    (case_id, from_state, to_state, action, role, actor_id,
+                     occurred_at, reason, assigned_to)
+                VALUES (?, 'Assigned', 'In review', 'start_run',
+                        'l1_investigator', ?, ?, ?, ?)
+                """,
+                (case_id, owner_id, started_at, reason, owner_id),
+            )
+            connection.commit()
+        return InvestigationRun(
+            run_id=run_id,
+            case_id=case_id,
+            owner_id=owner_id,
+            status=RunStatus.RUNNING,
+            started_at=started_at,
+        )
+
+    def get_run(self, run_id: str) -> InvestigationRun | None:
+        with sqlite3.connect(self._database_path) as connection:
+            row = connection.execute(
+                """
+                SELECT case_id, owner_id, status, started_at
+                FROM investigation_runs WHERE run_id = ?
+                """,
+                (run_id,),
+            ).fetchone()
+        if row is None:
+            return None
+        return InvestigationRun(
+            run_id=run_id,
+            case_id=row[0],
+            owner_id=row[1],
+            status=RunStatus(row[2]),
+            started_at=row[3],
         )
 
     def transition(

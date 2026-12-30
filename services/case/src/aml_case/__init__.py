@@ -4,6 +4,8 @@ from .states import (
     CaseRole,
     CaseState,
     CaseTransitionError,
+    InvestigationRun,
+    RunStatus,
     SQLiteCaseStore,
 )
 
@@ -13,5 +15,7 @@ __all__ = [
     "CaseRole",
     "CaseState",
     "CaseTransitionError",
+    "InvestigationRun",
+    "RunStatus",
     "SQLiteCaseStore",
 ]

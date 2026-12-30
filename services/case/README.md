@@ -27,3 +27,10 @@ An L1 or L2 assigning a new case sets `Assigned` and records the assigned L1. L2
 an open case to another L1, and reassignment leaves the case in its current state. Assignment
 queues are available for a specific assignee and for unassigned cases. Assignment history
 records the actor, action, time, reason, and assignee. Terminal cases cannot be reassigned.
+
+## Investigation runs
+
+The assigned L1 investigator is the only owner allowed to start a case run. Starting a run
+is atomic: the run record is inserted, the case moves from `Assigned` to `In review`, and
+the state-transition history is appended in the same SQLite transaction. A duplicate run ID,
+an unassigned case, a non-owner caller, or a second active run is rejected.

@@ -18,7 +18,8 @@ amount/date/direction claims and alert-rule claims, each citing one case-scoped 
 or alert. The backend checks each typed value against its evidence, renders the summary from
 validated claims, maps approved limitation codes to fixed text, closes the draft with a
 fixed-text `conclusion` (recommendation, confidence, limitations), and stores one immutable
-draft per run/case with status `Pending review`. A draft without exactly one recommendation
+draft per run/case with status `Pending review`. The same checks are public as `render_draft`, so
+the approval service re-checks every L1 edit exactly as it checks the agent's draft. A draft without exactly one recommendation
 (`close`, `escalate`, `request_information`), a confidence level (`low`, `medium`, `high`)
 and at least one non-repeated limitation code fails schema validation (AGT-05). Evaluation ground truth is never consulted. No
 reviewer API or UI is connected; token issuance, production persistence/encryption, and

@@ -14,6 +14,7 @@ from aml_phase1 import (
     project_case_evidence,
     validate_dataset,
 )
+from pydantic import ValidationError
 
 from .drafts import PendingDraftStore
 from .gateway import (
@@ -303,6 +304,50 @@ class SyntheticDatasetToolBackend:
             ],
         }
 
+    def render_draft(
+        self, *, case_id: str, run_id: str, draft: Mapping[str, Any]
+    ) -> dict[str, Any]:
+        """Validate a typed draft against the case's evidence and render it, sanitized.
+
+        The one check for every draft version: the agent's ``submit_draft`` and every L1
+        edit (HIT-01) pass through here. Raises ``ToolDenied`` if any check fails.
+        """
+        evidence = self._evidence_by_case.get(case_id)
+        if evidence is None:
+            raise ToolDenied("No synthetic evidence exists for this case")
+        try:
+            typed_draft = InvestigationDraft.model_validate(draft)
+        except ValidationError as error:
+            raise ToolDenied("Draft failed schema validation") from error
+        rendered_claims = self._validate_and_render_claims(evidence, typed_draft.claims)
+        limitations = [_LIMITATION_TEXT[code] for code in typed_draft.limitations]
+        rendered_draft = {
+            "summary": "\n".join(claim["statement"] for claim in rendered_claims),
+            "claims": rendered_claims,
+            "recommendation": typed_draft.recommendation,
+            "confidence": typed_draft.confidence,
+            "limitations": limitations,
+            # Fixed text that closes the draft, so it always ends with all three (AGT-05).
+            "conclusion": "\n".join(
+                [
+                    f"Recommendation: {_RECOMMENDATION_TEXT[typed_draft.recommendation]}",
+                    f"Confidence: {_CONFIDENCE_TEXT[typed_draft.confidence]}",
+                    "Limitations:",
+                    *(f"- {text}" for text in limitations),
+                ]
+            ),
+        }
+
+        protector = self._pii_for_run(run_id).with_known_values(self._known_identifiers)
+        safe_draft = protector.sanitize_payload(rendered_draft)
+        if not isinstance(safe_draft, dict):
+            raise TypeError("Sanitized draft must be a JSON object")
+        try:
+            protector.assert_clean(safe_draft)
+        except PrivacyViolation as error:
+            raise ToolDenied("Draft contains unredacted personal data") from error
+        return safe_draft
+
     def _submit_draft(
         self,
         evidence: CaseEvidence,
@@ -314,35 +359,9 @@ class SyntheticDatasetToolBackend:
         if arguments.get("case_id") != context.case_id:
             raise ToolDenied("Requested case is outside this agent run")
 
-        draft = InvestigationDraft.model_validate(arguments["draft"])
-        rendered_claims = self._validate_and_render_claims(evidence, draft.claims)
-        limitations = [_LIMITATION_TEXT[code] for code in draft.limitations]
-        rendered_draft = {
-            "summary": "\n".join(claim["statement"] for claim in rendered_claims),
-            "claims": rendered_claims,
-            "recommendation": draft.recommendation,
-            "confidence": draft.confidence,
-            "limitations": limitations,
-            # Fixed text that closes the draft, so it always ends with all three (AGT-05).
-            "conclusion": "\n".join(
-                [
-                    f"Recommendation: {_RECOMMENDATION_TEXT[draft.recommendation]}",
-                    f"Confidence: {_CONFIDENCE_TEXT[draft.confidence]}",
-                    "Limitations:",
-                    *(f"- {text}" for text in limitations),
-                ]
-            ),
-        }
-
-        protector = self._pii_for_run(context.run_id).with_known_values(self._known_identifiers)
-        safe_draft = protector.sanitize_payload(rendered_draft)
-        if not isinstance(safe_draft, dict):
-            raise TypeError("Sanitized draft must be a JSON object")
-        try:
-            protector.assert_clean(safe_draft)
-        except PrivacyViolation as error:
-            raise ToolDenied("Draft contains unredacted personal data") from error
-
+        safe_draft = self.render_draft(
+            case_id=evidence.case_id, run_id=context.run_id, draft=arguments["draft"]
+        )
         record = self._draft_store.save_pending(context.run_id, context.case_id, safe_draft)
         return {
             "case_id": record.case_id,

@@ -55,7 +55,7 @@ remain incomplete.
 - [x] HIT-04 SAR draft export: MLRO after an independent L2; JSON and PDF; recorded and audited; nothing filed
 - [x] GOV-03 Kill switch: governance officer only; new runs refused and logged; running ones stop at the next step
 - [x] AUD-02 Evidence package (NFR-13): tokenized full case history with digest; verifies offline
-- [ ] OBS-01 Trace redaction; adapt WindOps `trace_redaction.py` (NFR-10)
+- [x] OBS-01 Trace redaction (NFR-10): anonymizer covers inputs, outputs, metadata and errors; leakage-tested on captured request bodies
 - [ ] OBS-02 Trace tags
 - [ ] Core evaluation set, 15 runs, at most $1.50
 

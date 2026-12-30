@@ -191,8 +191,25 @@ model-boundary checks in `PrivacyGuardMiddleware` see the same values.
 
 LangSmith integration is opt-in. `langsmith_client_from_environment` returns no client
 unless `LANGSMITH_TRACING=true`; when enabled it requires `LANGSMITH_API_KEY` and installs
-input, output, and metadata redactors. The application must use this client for traced
-operations; enabling tracing through some other LangSmith client bypasses these callbacks.
+`trace_anonymizer` as the client's `anonymizer`. The application must use this client for
+traced operations; enabling tracing through some other LangSmith client bypasses it.
+
+Trace redaction (OBS-01) treats every trace payload as untrusted, because traces hold more
+than the model sees: a tool's own run records its raw output before the privacy middleware
+sanitizes it, and a failed run records the exception text. `redact_trace`:
+- tokenizes personal fields and known names and IDs, then replaces every token with
+  `[REDACTED]`, so not even run-scoped tokens are exported;
+- replaces memo, note and free-text fields, and every `<untrusted-data>` block, with
+  `[REDACTED FREE TEXT]`;
+- parses JSON held inside strings, as tool outputs are, and redacts it the same way.
+
+It is installed as `anonymizer` rather than the `hide_inputs`/`hide_outputs`/`hide_metadata`
+hooks, because only the anonymizer also covers run errors. The protector passed in must know
+the case's names and IDs (`with_known_values`). The leakage tests build the real
+`langsmith.Client` with this anonymizer, replace only its final HTTP send with a recorder, run
+a real agent team, and scan every captured request body: no known name or ID, email, memo
+text or token appears. The same capture against the previous hook-based client found the raw
+customer name, IDs, email and memo text in tool outputs and errors.
 
 ## Not yet delivered
 

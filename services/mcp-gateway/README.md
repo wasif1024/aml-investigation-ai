@@ -13,7 +13,10 @@ are drafts, not approved production rules.
 Inject `SQLitePendingDraftStore` to enable `submit_draft`. The draft accepts typed transaction
 amount/date/direction claims and alert-rule claims, each citing one case-scoped transaction
 or alert. The backend checks each typed value against its evidence, renders the summary from
-validated claims, maps approved limitation codes to fixed text, and stores one immutable draft
-per run/case with status `Pending review`. Evaluation ground truth is never consulted. No
+validated claims, maps approved limitation codes to fixed text, closes the draft with a
+fixed-text `conclusion` (recommendation, confidence, limitations), and stores one immutable
+draft per run/case with status `Pending review`. A draft without exactly one recommendation
+(`close`, `escalate`, `request_information`), a confidence level (`low`, `medium`, `high`)
+and at least one non-repeated limitation code fails schema validation (AGT-05). Evaluation ground truth is never consulted. No
 reviewer API or UI is connected; token issuance, production persistence/encryption, and
 end-to-end run wiring remain incomplete.

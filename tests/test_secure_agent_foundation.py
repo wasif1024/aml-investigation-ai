@@ -316,6 +316,15 @@ def test_mcp_server_exposes_only_typed_case_tools() -> None:
         "direct_counterparties_only",
         "no_expected_activity_baseline",
     }
+    assert {"recommendation", "confidence", "limitations"} <= set(draft_schema["required"])
+    assert set(draft_schema["properties"]["recommendation"]["enum"]) == {
+        "close",
+        "escalate",
+        "request_information",
+    }
+    assert set(draft_schema["properties"]["confidence"]["enum"]) == {"low", "medium", "high"}
+    assert draft_schema["properties"]["limitations"]["minItems"] == 1
+    assert draft_schema["properties"]["limitations"]["uniqueItems"] is True
 
 
 def test_gateway_scopes_tools_sanitizes_outputs_and_audits() -> None:
@@ -634,7 +643,7 @@ def test_synthetic_backend_refuses_cross_case_and_unimplemented_tools() -> None:
                         ],
                         "recommendation": "request_information",
                         "confidence": "low",
-                        "limitations": [],
+                        "limitations": ["case_scoped_evidence"],
                     },
                 },
             )
@@ -711,9 +720,66 @@ def test_submit_draft_validates_citations_and_persists_sanitized_pending_review(
     assert saved.draft["limitations"] == [
         "This draft uses only evidence linked to the current case."
     ]
+    assert saved.draft["recommendation"] == "request_information"
+    assert saved.draft["confidence"] == "low"
+    assert saved.draft["conclusion"] == (
+        "Recommendation: Request more information before a decision.\n"
+        "Confidence: Low.\n"
+        "Limitations:\n"
+        "- This draft uses only evidence linked to the current case."
+    )
     protector.assert_clean(saved.draft)
     assert audit.events[-1].status == "success"
     assert audit.events[-1].output_hash is not None
+
+
+@pytest.mark.parametrize(
+    ("change", "remove"),
+    [
+        ({}, "recommendation"),
+        ({}, "confidence"),
+        ({}, "limitations"),
+        ({"limitations": []}, None),
+        ({"limitations": ["case_scoped_evidence", "case_scoped_evidence"]}, None),
+        ({"recommendation": "file_sar"}, None),
+        ({"confidence": "certain"}, None),
+    ],
+)
+def test_submit_draft_requires_recommendation_confidence_and_limitations(
+    tmp_path, change, remove
+) -> None:
+    store = SQLitePendingDraftStore(tmp_path / "drafts.sqlite")
+    dataset, alerts, cases, _, audit, gateway = _synthetic_gateway(store)
+    case = cases[0]
+    alert = next(alert for alert in alerts if alert.id in case.alert_ids)
+    transaction = next(item for item in dataset.transactions if item.id == alert.evidence_ids[0])
+    draft = {
+        "claims": [
+            {
+                "type": "transaction_amount",
+                "evidence_id": transaction.id,
+                "amount_minor": transaction.amount_minor,
+            }
+        ],
+        "recommendation": "escalate",
+        "confidence": "medium",
+        "limitations": ["case_scoped_evidence"],
+        **change,
+    }
+    if remove is not None:
+        del draft[remove]
+
+    with pytest.raises(ToolDenied, match="schema validation"):
+        asyncio.run(
+            gateway.invoke(
+                AgentIdentity("lead", "run-incomplete-draft", case.id),
+                "submit_draft",
+                {"case_id": case.id, "draft": draft},
+            )
+        )
+
+    assert store.get_pending("run-incomplete-draft", case.id) is None
+    assert [event.status for event in audit.events] == ["refused"]
 
 
 def test_submit_draft_rejects_typed_values_that_disagree_with_evidence(tmp_path) -> None:
@@ -770,7 +836,7 @@ def test_submit_draft_rejects_typed_values_that_disagree_with_evidence(tmp_path)
                             "claims": [claim],
                             "recommendation": "request_information",
                             "confidence": "low",
-                            "limitations": [],
+                            "limitations": ["case_scoped_evidence"],
                         },
                     },
                 )
@@ -806,7 +872,7 @@ def test_submit_draft_rejects_cross_case_citations_and_free_text_limitations(tmp
         ],
         "recommendation": "request_information",
         "confidence": "low",
-        "limitations": [],
+        "limitations": ["case_scoped_evidence"],
     }
 
     with pytest.raises(ToolDenied, match="current-case transaction"):
@@ -873,7 +939,7 @@ def test_submit_draft_rejects_free_text_summary(tmp_path) -> None:
                         ],
                         "recommendation": "request_information",
                         "confidence": "low",
-                        "limitations": [],
+                        "limitations": ["case_scoped_evidence"],
                     },
                 },
             )
@@ -905,7 +971,7 @@ def test_submit_draft_requires_integer_minor_units(tmp_path) -> None:
                         ],
                         "recommendation": "request_information",
                         "confidence": "low",
-                        "limitations": [],
+                        "limitations": ["case_scoped_evidence"],
                     },
                 },
             )

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1800 1280" role="img" aria-labelledby="title description">
   <title id="title">AML Investigation AI current system architecture</title>
-  <desc id="description">Local development architecture showing human roles, Keycloak, planned application services, implemented detection and agent foundations, the MCP gateway, local persistence, optional external model services, and GitHub CI. Implemented foundations are green, pending integrations are dashed gray, and external services are amber.</desc>
+  <desc id="description">Local development architecture showing human roles, Keycloak, the planned application API, the case service foundation, implemented detection and agent foundations, the MCP gateway, local persistence, optional external model services, and GitHub CI. Implemented foundations are green, pending integrations are dashed gray, and external services are amber.</desc>
   <defs>
     <marker id="arrow-blue" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
       <path d="M0,0 L10,5 L0,10 Z" fill="#365b78"/>
@@ -108,7 +108,7 @@
     <text class="tiny" x="1445" y="416">Guarded model call</text>
     <path d="M1530 365 L1425 545" fill="none" stroke="#b5761c" stroke-width="2.2" stroke-dasharray="5 5" marker-end="url(#arrow-amber)"/>
     <path d="M1420 620 L1530 555" fill="none" stroke="#9a6a9d" stroke-width="2.2" stroke-dasharray="7 5" marker-end="url(#arrow-amber)"/>
-    <text class="tiny" x="1438" y="602">Redacted traces only</text>
+    <text class="tiny" x="1496" y="642">Redacted traces only</text>
   </g>
 
   <g aria-label="Identity and application plane">
@@ -128,13 +128,13 @@
     <text class="body" x="596" y="334">OIDC login wiring not implemented</text>
     <text class="small" x="596" y="357">No user-facing application yet</text>
 
-    <rect class="planned" x="970" y="220" width="485" height="155" rx="13"/>
-    <rect x="986" y="236" width="90" height="21" rx="10" fill="#e8edf2"/>
-    <text class="pill-text" x="998" y="251">PLANNED</text>
-    <text class="card-title" x="986" y="282">Case workflow services</text>
-    <text class="body" x="986" y="309">Cases · assignment · approvals · governance</text>
-    <text class="body" x="986" y="334">Human disposition and review remain required</text>
-    <text class="small" x="986" y="357">Service layer not implemented</text>
+    <rect class="implemented" x="970" y="220" width="485" height="155" rx="13"/>
+    <rect x="986" y="236" width="88" height="21" rx="10" fill="#d8eee1"/>
+    <text class="pill-text" x="998" y="251" fill="#236b49">FOUNDATION</text>
+    <text class="card-title" x="986" y="282">Case service</text>
+    <text class="body" x="986" y="309">States · assignment · owner-started runs</text>
+    <text class="body" x="986" y="334">Stopped runs: partial work + manual-work flag</text>
+    <text class="small" x="986" y="357">Approval and governance services, API wiring pending</text>
   </g>
 
   <g aria-label="Detection and governed agent foundations">
@@ -156,23 +156,23 @@
 
     <rect class="neutral" x="690" y="472" width="210" height="142" rx="10"/>
     <text class="card-title" x="706" y="499">Plan + registry</text>
-    <text class="small" x="706" y="524">Structured plan</text>
+    <text class="small" x="706" y="524">Plan stored before MCP calls</text>
     <text class="small" x="706" y="546">Approved prompts / skills</text>
-    <text class="small" x="706" y="568">PII-checked before use</text>
-    <text class="small" x="706" y="590">Persist before MCP calls</text>
+    <text class="small" x="706" y="568">Approved model per agent</text>
+    <text class="small" x="706" y="590">Token + cost caps per run</text>
 
     <rect class="neutral" x="920" y="472" width="250" height="142" rx="10"/>
     <text class="card-title" x="936" y="499">Agents</text>
     <text class="small" x="936" y="524">Lead + four fixed specialists</text>
-    <text class="small" x="936" y="546">Lead-only task delegation</text>
-    <text class="small" x="936" y="568">No filesystem / shell tools</text>
+    <text class="small" x="936" y="546">Objective-only task delegation</text>
+    <text class="small" x="936" y="568">Run limits: steps · tools · time</text>
     <text class="small" x="936" y="590">Application run wiring pending</text>
 
     <rect class="neutral" x="1190" y="472" width="245" height="142" rx="10"/>
     <text class="card-title" x="1206" y="499">Privacy + tool guards</text>
     <text class="small" x="1206" y="524">Per-role tool allowlists</text>
-    <text class="small" x="1206" y="546">PII and injection boundaries</text>
-    <text class="small" x="1206" y="568">Sanitize tool/model results</text>
+    <text class="small" x="1206" y="546">No filesystem / shell tools</text>
+    <text class="small" x="1206" y="568">PII checks + result sanitizing</text>
     <text class="small" x="1206" y="590">JWT issuer pending</text>
 
     <path class="flow" d="M900 543 H920"/>
@@ -186,8 +186,8 @@
     <text class="card-title" x="316" y="753">FastMCP gateway</text>
     <text class="body" x="316" y="780">Seven strict case-scoped tools</text>
     <text class="body" x="316" y="805">JWT, role, and case-scope checks</text>
-    <text class="small" x="316" y="831">ToolBackend adapter pending</text>
-    <text class="small" x="316" y="854">No application data connection</text>
+    <text class="small" x="316" y="831">Synthetic backend serves all seven tools</text>
+    <text class="small" x="316" y="854">Production data adapter pending</text>
 
     <rect class="implemented" x="675" y="690" width="780" height="190" rx="13"/>
     <text class="card-title" x="695" y="721">Local persistence and audit foundations</text>
@@ -199,16 +199,16 @@
     <text class="tiny" x="711" y="838">Port 5434 · localhost only</text>
 
     <rect class="neutral" x="930" y="740" width="220" height="118" rx="9"/>
-    <text class="card-title" x="946" y="767">SQLitePlanStore</text>
-    <text class="small" x="946" y="791">Local file-backed plan store</text>
-    <text class="small" x="946" y="814">Production persistence pending</text>
-    <text class="tiny" x="946" y="838">Plan commit before MCP use</text>
+    <text class="card-title" x="946" y="767">Local SQLite stores</text>
+    <text class="small" x="946" y="791">Plans · cases · runs · drafts</text>
+    <text class="small" x="946" y="814">Spending ledger</text>
+    <text class="tiny" x="946" y="838">Production persistence pending</text>
 
     <rect class="neutral" x="1165" y="740" width="270" height="118" rx="9"/>
     <text class="card-title" x="1181" y="767">Hash-chain audit</text>
     <text class="small" x="1181" y="791">Audit library implemented</text>
     <text class="small" x="1181" y="814">Durable production sink pending</text>
-    <text class="tiny" x="1181" y="838">Gateway emits hash-only events</text>
+    <text class="tiny" x="1181" y="838">Tool events · model refusals</text>
 
     <text class="tiny" x="1002" y="681">Plan commit</text>
   </g>
@@ -242,5 +242,5 @@
     <path class="flow" d="M1310 1102 H1355"/>
   </g>
 
-  <text class="small" x="42" y="1245">Current scope: synthetic investigations and local foundations. The UI, case services, application authorization, runtime token issuer, and data adapters are not yet integrated.</text>
+  <text class="small" x="42" y="1245">Current scope: synthetic investigations and local foundations. The UI, application API, approval and governance services, application authorization, runtime token issuer, and production data adapters are not yet integrated.</text>
 </svg>

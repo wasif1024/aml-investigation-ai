@@ -40,6 +40,28 @@ schema validation; the stored draft ends with a fixed-text `conclusion` built fr
 values (AGT-05). The reviewer API/UI, token issuer,
 and end-to-end run wiring are not connected; this local adapter is not a production data source.
 
+## Run limits (AGT-06, NFR-11)
+
+Every run is bounded. `ModelSpendingGuard` enforces the token and cost caps on each model
+call (NFR-04). `RunLimitMiddleware` sits first in the lead's and every specialist's
+middleware, shares one `RunLimiter`, and counts each model step and tool call (including
+`task`) before it runs. It also checks the wall-clock deadline, and it refuses any call
+without a run ID. `run_planned_investigation` starts the limiter before planning, counts the
+planner's model call as a step, and puts the whole run under an `asyncio` deadline, so a
+hung call is cancelled too. A synchronous tool already running in a worker thread is not
+interrupted; the run stops waiting for it.
+
+The caps live in `config/claude-policy.yaml` (`run_steps`, `run_tool_calls`, `run_seconds`)
+next to the spending caps, and `RunLimits.load` refuses the file until it is approved.
+
+When any limit is hit, the runner records the stop through `RunStopRecorder`, which the
+case store implements as `stop_investigation_run`. In one SQLite transaction the run becomes
+`Stopped` with a fixed, data-free reason; the sanitized partial work is saved (stored plan,
+usage counters, limits, and each completed tool result, already redacted by the privacy
+middleware and sanitized again); the case keeps its state and gets the `manual_work` flag;
+and a `stop_run` transition is logged with role `system`. The runner returns a `StoppedRun`.
+Any other failure is recorded the same way with outcome `failed`, then re-raised.
+
 ## MCP-only specialist delegation
 
 The lead delegates only through Deep Agents `task` calls. `DelegationBoundaryMiddleware`

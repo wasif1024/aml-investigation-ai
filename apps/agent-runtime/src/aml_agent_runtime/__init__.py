@@ -1,9 +1,12 @@
 from .agents import build_deep_agent_team, expected_tool_surface, register_aml_harness_profile
+from .limits import RunLimiter, RunLimitExceeded, RunLimitMiddleware, RunLimits
 from .middleware import DelegationBoundaryMiddleware
 from .planning import (
     InvestigationPlan,
     PlanStep,
+    RunStopRecorder,
     SQLitePlanStore,
+    StoppedRun,
     StructuredPlanGenerator,
     create_and_store_plan,
     run_planned_investigation,
@@ -28,10 +31,16 @@ __all__ = [
     "ModelSpendingGuard",
     "PlanStep",
     "RunContext",
+    "RunLimitExceeded",
+    "RunLimitMiddleware",
+    "RunLimiter",
+    "RunLimits",
+    "RunStopRecorder",
     "SQLitePlanStore",
     "SQLiteSpendingLedger",
     "ScriptedChatModel",
     "SpendingPolicy",
+    "StoppedRun",
     "StructuredPlanGenerator",
     "build_deep_agent_team",
     "create_and_store_plan",

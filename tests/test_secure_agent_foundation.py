@@ -11,6 +11,8 @@ from aml_agent_runtime import (
     ModelPricing,
     ModelSpendingGuard,
     PlanStep,
+    RunLimiter,
+    RunLimits,
     ScriptedChatModel,
     SpendingPolicy,
     SQLitePlanStore,
@@ -89,6 +91,11 @@ class _RecordingAgent:
         assert self.store.get("run-1", "case-1") is not None
         assert "Review the supplied case evidence." in input_value["messages"][0].content
         return {"submitted": True}
+
+
+class _UnusedStopRecorder:
+    def stop_investigation_run(self, **_: object) -> None:
+        raise AssertionError("A successful run must not be recorded as stopped")
 
 
 class _GatewayBackend:
@@ -1397,6 +1404,8 @@ def test_plan_is_persisted_before_agent_invocation() -> None:
             generator=_Generator(),
             store=store,
             agent=agent,
+            limiter=RunLimiter(RunLimits()),
+            stop_recorder=_UnusedStopRecorder(),
         )
     )
 

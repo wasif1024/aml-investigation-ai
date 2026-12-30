@@ -1,10 +1,11 @@
 import json
 import sqlite3
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 
 class CaseState(StrEnum):
@@ -138,6 +139,9 @@ class InvestigationRun:
     owner_id: str
     status: RunStatus
     started_at: str
+    stopped_at: str | None = None
+    stop_reason: str | None = None
+    partial_work: Mapping[str, Any] | None = None
 
 
 class SQLiteCaseStore:
@@ -190,6 +194,11 @@ class SQLiteCaseStore:
                 )
                 """
             )
+            for column in ("stopped_at", "stop_reason", "partial_work_json"):
+                try:
+                    connection.execute(f"ALTER TABLE investigation_runs ADD COLUMN {column} TEXT")
+                except sqlite3.OperationalError:
+                    pass
 
     def create(
         self,
@@ -403,7 +412,8 @@ class SQLiteCaseStore:
         with sqlite3.connect(self._database_path) as connection:
             row = connection.execute(
                 """
-                SELECT case_id, owner_id, status, started_at
+                SELECT case_id, owner_id, status, started_at,
+                       stopped_at, stop_reason, partial_work_json
                 FROM investigation_runs WHERE run_id = ?
                 """,
                 (run_id,),
@@ -416,7 +426,71 @@ class SQLiteCaseStore:
             owner_id=row[1],
             status=RunStatus(row[2]),
             started_at=row[3],
+            stopped_at=row[4],
+            stop_reason=row[5],
+            partial_work=json.loads(row[6]) if row[6] else None,
         )
+
+    def stop_investigation_run(
+        self,
+        *,
+        run_id: str,
+        reason: str,
+        partial_work: Mapping[str, Any],
+    ) -> InvestigationRun:
+        """AGT-06/NFR-11: stop a running run, keep the case state, save partial work, flag it.
+
+        The caller must pass partial work that is already sanitized; it is stored as given.
+        """
+        if not reason.strip():
+            raise CaseTransitionError("Stopped-run reason is required")
+        partial_work_json = json.dumps(
+            dict(partial_work), sort_keys=True, separators=(",", ":"), allow_nan=False
+        )
+        stopped_at = datetime.now(UTC).isoformat()
+        with sqlite3.connect(self._database_path, timeout=30) as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            run_row = connection.execute(
+                "SELECT case_id, status FROM investigation_runs WHERE run_id = ?",
+                (run_id,),
+            ).fetchone()
+            if run_row is None:
+                raise CaseTransitionError(f"Unknown run: {run_id}")
+            case_id, status = run_row
+            if RunStatus(status) != RunStatus.RUNNING:
+                raise CaseTransitionError(f"Run {run_id} is not running and cannot be stopped")
+            case_row = connection.execute(
+                "SELECT state FROM cases WHERE case_id = ?", (case_id,)
+            ).fetchone()
+            if case_row is None:
+                raise CaseTransitionError(f"Unknown case: {case_id}")
+            current_state = CaseState(case_row[0])
+            connection.execute(
+                """
+                UPDATE investigation_runs
+                SET status = 'Stopped', stopped_at = ?, stop_reason = ?, partial_work_json = ?
+                WHERE run_id = ?
+                """,
+                (stopped_at, reason, partial_work_json, run_id),
+            )
+            if current_state not in TERMINAL_STATES:
+                connection.execute(
+                    "UPDATE cases SET manual_work = 1 WHERE case_id = ?",
+                    (case_id,),
+                )
+            connection.execute(
+                """
+                INSERT INTO case_transitions
+                    (case_id, from_state, to_state, action, role, actor_id, occurred_at, reason, assigned_to)
+                VALUES (?, ?, ?, ?, 'system', 'agent_runtime', ?, ?, NULL)
+                """,
+                (case_id, current_state, current_state, CaseAction.STOP_RUN, stopped_at, reason),
+            )
+            connection.commit()
+        run = self.get_run(run_id)
+        if run is None:
+            raise CaseTransitionError(f"Unknown run: {run_id}")
+        return run
 
     def transition(
         self,

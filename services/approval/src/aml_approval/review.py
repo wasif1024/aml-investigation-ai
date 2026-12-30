@@ -1,11 +1,13 @@
-"""HIT-01 to HIT-03: the L1 owner reviews the draft, closes or proposes escalation, and an
-independent L2 decides the escalation (four-eyes).
+"""HIT-01 to HIT-04: the L1 owner reviews the draft, closes or proposes escalation, an
+independent L2 decides the escalation (four-eyes), and the MLRO approves the SAR draft and
+exports it. Nothing is ever filed: there is no outbound filing endpoint.
 
 Every decision needs a reason. Every edit is a new draft version that must pass the same
 citation, number, schema and privacy checks as the agent's draft, because both go through
 the same ``DraftRenderer`` (SRS review 7).
 """
 
+import hashlib
 import json
 import sqlite3
 from collections.abc import Mapping
@@ -17,6 +19,8 @@ from typing import Any, Literal, Protocol
 from uuid import uuid4
 
 from aml_case import CaseRecord, CaseState
+
+from .pdf import render_text_pdf
 
 DraftSource = Literal["agent", "l1_edit"]
 
@@ -70,6 +74,28 @@ class CaseLookup(Protocol):
         other_investigators: frozenset[str],
     ) -> CaseRecord: ...
 
+    def approve_sar(
+        self,
+        *,
+        case_id: str,
+        actor_id: str,
+        role: str,
+        reason: str,
+        other_investigators: frozenset[str],
+    ) -> CaseRecord: ...
+
+    def reject_sar(
+        self,
+        *,
+        case_id: str,
+        actor_id: str,
+        role: str,
+        reason: str,
+        other_investigators: frozenset[str],
+    ) -> CaseRecord: ...
+
+    def transitions(self, case_id: str) -> tuple[dict[str, Any], ...]: ...
+
 
 class DecisionAuditSink(Protocol):
     """Matches ``HashChainedAuditLog.append`` (AUD-01 records every human decision)."""
@@ -86,6 +112,21 @@ class DraftVersion:
     author_id: str
     created_at: str
     draft: Mapping[str, Any]
+
+
+@dataclass(frozen=True)
+class SarDraftExport:
+    """An approved SAR draft as JSON and PDF bytes. It is exported, never filed."""
+
+    case_id: str
+    draft_version: int
+    exported_by: str
+    exported_at: str
+    json_bytes: bytes
+    pdf_bytes: bytes
+
+
+NOT_FILED = "SAR DRAFT - FOR INTERNAL REVIEW ONLY. NOT FILED WITH ANY REGULATOR."
 
 
 @dataclass(frozen=True)
@@ -149,8 +190,21 @@ class SQLiteDraftReviewStore:
                 )
                 """
             )
-            # Versions and decisions are history: the database refuses changes to them.
-            for table in ("draft_versions", "review_decisions"):
+            connection.execute(
+                """
+                CREATE TABLE IF NOT EXISTS sar_exports (
+                    export_id TEXT PRIMARY KEY,
+                    case_id TEXT NOT NULL,
+                    draft_version INTEGER NOT NULL,
+                    exported_by TEXT NOT NULL,
+                    exported_at TEXT NOT NULL,
+                    json_sha256 TEXT NOT NULL,
+                    pdf_sha256 TEXT NOT NULL
+                )
+                """
+            )
+            # Versions, decisions and exports are history: the database refuses changes.
+            for table in ("draft_versions", "review_decisions", "sar_exports"):
                 for operation in ("UPDATE", "DELETE"):
                     connection.execute(
                         f"""
@@ -267,6 +321,120 @@ class SQLiteDraftReviewStore:
             "escalation.rejected_l2", "HIT-03", case_id, actor_id, role, reason, None
         )
         return rejected
+
+    def approve_sar(self, *, case_id: str, actor_id: str, role: str, reason: str) -> CaseRecord:
+        """HIT-04: after the L2, an MLRO independent of the case approves the SAR draft."""
+        approved = self._cases.approve_sar(
+            case_id=case_id,
+            actor_id=actor_id,
+            role=role,
+            reason=reason,
+            other_investigators=self.reviewers(case_id),
+        )
+        self._audit_case_event("sar.approved_mlro", "HIT-04", case_id, actor_id, role, reason, None)
+        return approved
+
+    def reject_sar(self, *, case_id: str, actor_id: str, role: str, reason: str) -> CaseRecord:
+        """HIT-04: the MLRO rejects the SAR draft with a reason; the case returns to review."""
+        rejected = self._cases.reject_sar(
+            case_id=case_id,
+            actor_id=actor_id,
+            role=role,
+            reason=reason,
+            other_investigators=self.reviewers(case_id),
+        )
+        self._audit_case_event("sar.rejected_mlro", "HIT-04", case_id, actor_id, role, reason, None)
+        return rejected
+
+    def export_sar_draft(self, *, case_id: str, actor_id: str, role: str) -> SarDraftExport:
+        """HIT-04: export the approved SAR draft as JSON and PDF bytes. Nothing is filed.
+
+        Works only for the MLRO, on a case closed as escalated whose latest proposal has an
+        L2 approval and then an MLRO approval by two different people. The bytes are
+        returned to the caller; this service has no outbound filing endpoint.
+        """
+        if role != "mlro":
+            raise ReviewError("Only the MLRO may export a SAR draft")
+        case = self._cases.get(case_id)
+        if case is None:
+            raise ReviewError(f"Unknown case: {case_id}")
+        if case.state != CaseState.CLOSED_ESCALATED:
+            raise ReviewError("A SAR draft can be exported only after both L2 and MLRO approval")
+        proposal, l2, mlro = self._approved_escalation(case_id)
+        version_number = proposal["draft_version"]
+        version = next(
+            (item for item in self.versions(case_id) if item.version == version_number), None
+        )
+        if version is None:
+            raise ReviewError(f"Approved draft version {version_number} is missing")
+
+        exported_at = datetime.now(UTC).isoformat()
+        payload = {
+            "document": "SAR draft",
+            "status": NOT_FILED,
+            "synthetic_data": True,
+            "case_id": case_id,
+            "draft_version": version_number,
+            "draft": dict(version.draft),
+            "proposal": _step(proposal),
+            "approvals": {"l2": _step(l2), "mlro": _step(mlro)},
+            "exported_by": actor_id,
+            "exported_at": exported_at,
+        }
+        json_bytes = json.dumps(payload, indent=2, sort_keys=True).encode("utf-8")
+        pdf_bytes = render_text_pdf(_pdf_lines(payload))
+        export = SarDraftExport(
+            case_id=case_id,
+            draft_version=version_number,
+            exported_by=actor_id,
+            exported_at=exported_at,
+            json_bytes=json_bytes,
+            pdf_bytes=pdf_bytes,
+        )
+        hashes = (hashlib.sha256(json_bytes).hexdigest(), hashlib.sha256(pdf_bytes).hexdigest())
+        with sqlite3.connect(self._database_path, timeout=30) as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            connection.execute(
+                """
+                INSERT INTO sar_exports
+                    (export_id, case_id, draft_version, exported_by, exported_at,
+                     json_sha256, pdf_sha256)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (str(uuid4()), case_id, version_number, actor_id, exported_at, *hashes),
+            )
+            if self._audit is not None:
+                self._audit.append(
+                    "sar.exported",
+                    {
+                        "control": "HIT-04",
+                        "case_id": case_id,
+                        "actor_id": actor_id,
+                        "role": role,
+                        "draft_version": version_number,
+                        "json_sha256": hashes[0],
+                        "pdf_sha256": hashes[1],
+                        "filed": False,
+                    },
+                )
+            connection.commit()
+        return export
+
+    def _approved_escalation(
+        self, case_id: str
+    ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
+        history = self._cases.transitions(case_id)
+        proposals = [
+            index for index, row in enumerate(history) if row["action"] == "propose_escalation"
+        ]
+        if not proposals:
+            raise ReviewError("The case has no escalation proposal")
+        after = history[proposals[-1] :]
+        l2 = next((row for row in after if row["action"] == "approve_l2"), None)
+        mlro = next((row for row in after if row["action"] == "approve_mlro"), None)
+        if l2 is None or mlro is None or l2["actor_id"] == mlro["actor_id"]:
+            raise ReviewError("A SAR draft needs an L2 and an MLRO approval by different people")
+        return after[0], l2, mlro
 
     def reviewers(self, case_id: str) -> frozenset[str]:
         """People who reviewed or wrote any version of the case's draft."""
@@ -517,3 +685,41 @@ class SQLiteDraftReviewStore:
             created_at=row[4],
             draft=draft,
         )
+
+
+def _step(row: Mapping[str, Any]) -> dict[str, Any]:
+    return {
+        "actor_id": row["actor_id"],
+        "role": row["role"],
+        "reason": row["reason"],
+        "at": row["occurred_at"],
+    }
+
+
+def _pdf_lines(payload: Mapping[str, Any]) -> list[str]:
+    draft = payload["draft"]
+    lines = [
+        NOT_FILED,
+        "Synthetic data. Generated for a fictional bank.",
+        "",
+        f"Case: {payload['case_id']}    Draft version: {payload['draft_version']}",
+        f"Exported by {payload['exported_by']} at {payload['exported_at']}",
+        "",
+        "SUMMARY",
+        *str(draft.get("summary", "")).splitlines(),
+        "",
+        "CITED CLAIMS",
+    ]
+    for claim in draft.get("claims", []):
+        cited = ", ".join(claim.get("evidence_ids", []))
+        lines.append(f"- {claim.get('statement', '')} [evidence: {cited}]")
+    lines += ["", "CONCLUSION", *str(draft.get("conclusion", "")).splitlines(), "", "APPROVALS"]
+    for label, step in (
+        ("Proposed by L1", payload["proposal"]),
+        ("Approved by L2", payload["approvals"]["l2"]),
+        ("Approved by MLRO", payload["approvals"]["mlro"]),
+    ):
+        lines.append(f"{label}: {step['actor_id']} at {step['at']}")
+        lines.append(f"  Reason: {step['reason']}")
+    lines += ["", NOT_FILED]
+    return lines

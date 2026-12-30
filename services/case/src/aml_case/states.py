@@ -117,6 +117,8 @@ _DEDICATED_ACTIONS: dict[CaseAction, str] = {
     CaseAction.PROPOSE_ESCALATION: "propose_escalation",
     CaseAction.APPROVE_L2: "approve_escalation",
     CaseAction.REJECT_L2: "reject_escalation",
+    CaseAction.APPROVE_MLRO: "approve_sar",
+    CaseAction.REJECT_MLRO: "reject_sar",
 }
 
 # Doing any of these makes someone an investigator of the case (HIT-03 four-eyes).
@@ -692,7 +694,7 @@ class SQLiteCaseStore:
         ``other_investigators`` adds people the case store cannot see, such as draft
         reviewers recorded by the approval service.
         """
-        return self._independent_l2_decision(
+        return self._independent_decision(
             CaseAction.APPROVE_L2, case_id, actor_id, role, reason, other_investigators
         )
 
@@ -706,9 +708,65 @@ class SQLiteCaseStore:
         other_investigators: frozenset[str] = frozenset(),
     ) -> CaseRecord:
         """HIT-03: an independent L2 rejects the escalation, with a reason; back to review."""
-        return self._independent_l2_decision(
+        return self._independent_decision(
             CaseAction.REJECT_L2, case_id, actor_id, role, reason, other_investigators
         )
+
+    def approve_sar(
+        self,
+        *,
+        case_id: str,
+        actor_id: str,
+        role: CaseRole,
+        reason: str,
+        other_investigators: frozenset[str] = frozenset(),
+    ) -> CaseRecord:
+        """HIT-04: the MLRO approves the SAR draft after the L2, closing the case escalated.
+
+        The MLRO must be a different person from every investigator and from the L2 who
+        approved this escalation, so two independent people sign it off.
+        """
+        return self._independent_decision(
+            CaseAction.APPROVE_MLRO, case_id, actor_id, role, reason, other_investigators
+        )
+
+    def reject_sar(
+        self,
+        *,
+        case_id: str,
+        actor_id: str,
+        role: CaseRole,
+        reason: str,
+        other_investigators: frozenset[str] = frozenset(),
+    ) -> CaseRecord:
+        """HIT-04: the MLRO rejects the SAR draft with a reason; back to review."""
+        return self._independent_decision(
+            CaseAction.REJECT_MLRO, case_id, actor_id, role, reason, other_investigators
+        )
+
+    def transitions(self, case_id: str) -> tuple[dict[str, Any], ...]:
+        """The case's full transition history, oldest first."""
+        with sqlite3.connect(self._database_path) as connection:
+            rows = connection.execute(
+                """
+                SELECT from_state, to_state, action, role, actor_id, occurred_at, reason,
+                       assigned_to, draft_version
+                FROM case_transitions WHERE case_id = ? ORDER BY transition_id
+                """,
+                (case_id,),
+            ).fetchall()
+        keys = (
+            "from_state",
+            "to_state",
+            "action",
+            "role",
+            "actor_id",
+            "occurred_at",
+            "reason",
+            "assigned_to",
+            "draft_version",
+        )
+        return tuple(dict(zip(keys, row, strict=True)) for row in rows)
 
     def investigators(self, case_id: str) -> frozenset[str]:
         """Everyone who worked the case: assignees, run owners and investigation actors."""
@@ -771,7 +829,7 @@ class SQLiteCaseStore:
             connection.commit()
         return self.get(case_id)
 
-    def _independent_l2_decision(
+    def _independent_decision(
         self,
         action: CaseAction,
         case_id: str,
@@ -792,15 +850,30 @@ class SQLiteCaseStore:
             row = self._case_row(connection, case_id, action, expected_state)
             if actor_id in self._investigators(connection, case_id) | other_investigators:
                 raise CaseTransitionError(
-                    "Four-eyes: an L2 who investigated this case cannot decide its escalation"
+                    "Four-eyes: someone who investigated this case cannot decide its escalation"
                 )
             proposal = connection.execute(
                 """
-                SELECT draft_version FROM case_transitions
+                SELECT transition_id, draft_version FROM case_transitions
                 WHERE case_id = ? AND action = ? ORDER BY transition_id DESC LIMIT 1
                 """,
                 (case_id, CaseAction.PROPOSE_ESCALATION),
             ).fetchone()
+            if action in (CaseAction.APPROVE_MLRO, CaseAction.REJECT_MLRO):
+                l2_approver = connection.execute(
+                    """
+                    SELECT actor_id FROM case_transitions
+                    WHERE case_id = ? AND action = ? AND transition_id > ?
+                    ORDER BY transition_id DESC LIMIT 1
+                    """,
+                    (case_id, CaseAction.APPROVE_L2, proposal[0] if proposal else 0),
+                ).fetchone()
+                if l2_approver is None:
+                    raise CaseTransitionError("The MLRO decides only after an L2 approval")
+                if l2_approver[0] == actor_id:
+                    raise CaseTransitionError(
+                        "Four-eyes: the MLRO must be a different person from the approving L2"
+                    )
             self._record_decision(
                 connection,
                 case_id,
@@ -809,7 +882,7 @@ class SQLiteCaseStore:
                 actor_id,
                 reason,
                 row[2],
-                proposal[0] if proposal else None,
+                proposal[1] if proposal else None,
             )
             connection.commit()
         return self.get(case_id)

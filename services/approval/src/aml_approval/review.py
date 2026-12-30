@@ -1,4 +1,4 @@
-"""HIT-01: the case's L1 owner accepts, edits or rejects the agent draft.
+"""HIT-01 and HIT-02: the case's L1 owner reviews the agent draft and may close the case.
 
 Every decision needs a reason. Every edit is a new draft version that must pass the same
 citation, number, schema and privacy checks as the agent's draft, because both go through
@@ -40,6 +40,10 @@ class DraftRenderer(Protocol):
 
 class CaseLookup(Protocol):
     def get(self, case_id: str) -> CaseRecord | None: ...
+
+    def close_false_positive(
+        self, *, case_id: str, actor_id: str, role: str, reason: str, draft_version: int
+    ) -> CaseRecord: ...
 
 
 class DecisionAuditSink(Protocol):
@@ -168,6 +172,51 @@ class SQLiteDraftReviewStore:
     ) -> ReviewDecision:
         """Save an edited typed draft as a new version, after the agent draft's checks."""
         return self._decide(case_id, actor_id, role, reason, ReviewAction.EDIT, draft)
+
+    def close_false_positive(
+        self, *, case_id: str, actor_id: str, role: str, reason: str
+    ) -> CaseRecord:
+        """HIT-02: the L1 owner closes the case alone, on the accepted draft.
+
+        The accepted version must recommend ``close``. To close against a different
+        recommendation, the owner first edits it, with a reason (HIT-01), and accepts the edit.
+        """
+        if not reason.strip():
+            raise ReviewError("A reason is required to close a case as a false positive")
+        self._assert_owner_may_review(case_id, actor_id, role)
+        with sqlite3.connect(self._database_path) as connection:
+            latest = self._latest_row(connection, case_id)
+            if latest is None:
+                raise ReviewError(f"Case {case_id} has no draft under review")
+            version = latest[0]
+            if self._version_outcome(connection, case_id, version) != ReviewAction.ACCEPT:
+                raise ReviewError("Accept a draft version before closing the case")
+        recommendation = json.loads(latest[5]).get("recommendation")
+        if recommendation != "close":
+            raise ReviewError(
+                f"The accepted draft recommends {recommendation!r}; edit it to recommend "
+                "'close', with a reason, before closing as a false positive"
+            )
+        closed = self._cases.close_false_positive(
+            case_id=case_id,
+            actor_id=actor_id,
+            role=role,
+            reason=reason.strip(),
+            draft_version=version,
+        )
+        if self._audit is not None:
+            self._audit.append(
+                "case.closed_false_positive",
+                {
+                    "control": "HIT-02",
+                    "case_id": case_id,
+                    "actor_id": actor_id,
+                    "role": role,
+                    "reason": reason.strip(),
+                    "draft_version": version,
+                },
+            )
+        return closed
 
     def latest_version(self, case_id: str) -> DraftVersion:
         with sqlite3.connect(self._database_path) as connection:

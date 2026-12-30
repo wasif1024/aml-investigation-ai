@@ -152,12 +152,12 @@ def test_new_alert_stays_on_open_case_and_requires_new_case_after_close(tmp_path
     assert updated.state == CaseState.PENDING_REVIEW
     assert updated.alert_ids == ("alert-1", "alert-2", "alert-3")
 
-    store.transition(
+    store.close_false_positive(
         case_id="case-1",
-        action=CaseAction.CLOSE_FALSE_POSITIVE,
         role="l1_investigator",
         actor_id="l1-1",
         reason="False positive confirmed",
+        draft_version=1,
     )
     with pytest.raises(CaseTransitionError, match="terminal case"):
         store.add_alert(case_id="case-1", alert_id="alert-4")
@@ -202,12 +202,13 @@ def test_info_request_and_role_boundaries_are_enforced(tmp_path) -> None:
     )
     assert returned.state == CaseState.IN_REVIEW
 
-    with pytest.raises(CaseTransitionError, match="cannot perform"):
-        store.transition(
+    with pytest.raises(CaseTransitionError, match="cannot close"):
+        store.close_false_positive(
             case_id="case-1",
-            action=CaseAction.CLOSE_FALSE_POSITIVE,
             role="mlro",
             actor_id="mlro-1",
+            reason="Not mine to close.",
+            draft_version=1,
         )
 
 
@@ -284,11 +285,12 @@ def test_assignment_role_limits_and_terminal_reassignment(tmp_path) -> None:
         role="l1_investigator",
         actor_id="l1-1",
     )
-    store.transition(
+    store.close_false_positive(
         case_id="case-1",
-        action=CaseAction.CLOSE_FALSE_POSITIVE,
         role="l1_investigator",
         actor_id="l1-1",
+        reason="False positive confirmed",
+        draft_version=1,
     )
 
     with pytest.raises(CaseTransitionError, match="terminal case"):

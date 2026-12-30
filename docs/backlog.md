@@ -50,7 +50,7 @@ remain incomplete.
 
 ## Phase 3, weeks 5-6: review and control
 - [x] HIT-01 Accept, edit or reject, with edits re-checked (review 7): reasons required, versioned drafts, append-only decisions
-- [ ] HIT-02 Close as false positive
+- [x] HIT-02 Close as false positive: L1 owner alone, on an accepted close draft; records user, time, reason, draft version
 - [ ] HIT-03 Four-eyes approval
 - [ ] HIT-04 SAR draft export
 - [ ] GOV-03 Kill switch

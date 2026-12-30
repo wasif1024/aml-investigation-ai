@@ -14,8 +14,9 @@ The service defines:
   run preserves the prior case state.
 - L2 rejection returns the case to `Pending review`. MLRO rejection also returns it to
   `Pending review`.
-- MLRO approval closes the case as `Closed escalated`. L1/L2 may close a reviewed case as
-  false positive or as closed without escalation.
+- MLRO approval closes the case as `Closed escalated`. Only the case's assigned L1 may close
+  it as a false positive, through `close_false_positive` (HIT-02); the generic `transition`
+  refuses that action. L1/L2 may close a reviewed case as closed without escalation.
 - A new alert stays on the existing open case. A new alert on a terminal case is rejected
   and must create a separate case.
 
@@ -39,3 +40,11 @@ an unassigned case, a non-owner caller, or a second active run is rejected.
 marks the run `Stopped` with its reason, time, and already-sanitized partial work; sets the
 case's `manual_work` flag while keeping its state (NFR-11); and appends a `stop_run`
 transition by the `system` role. Only a `Running` run can be stopped.
+
+## False-positive closure (HIT-02)
+
+`close_false_positive` closes a `Pending review` case. Only its assigned L1 investigator may
+do it, with a non-empty reason and the positive draft version the decision rests on. The
+transition row records the user, role, time, reason and draft version in one write, and
+`closure(case_id)` reads it back. The approval service calls it only for an accepted
+version that recommends `close`.

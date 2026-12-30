@@ -38,9 +38,9 @@ from aml_phase1 import (
     project_case_evidence,
 )
 from fastmcp.server.auth import JWTVerifier
-from langchain.agents.middleware import ModelRequest, ModelResponse
+from langchain.agents.middleware import ModelRequest, ModelResponse, ToolCallRequest
 from langchain_anthropic import ChatAnthropic
-from langchain_core.messages import AIMessage, HumanMessage
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
 from langchain_core.tools import StructuredTool, Tool, ToolException
 from pydantic import Field
@@ -197,6 +197,10 @@ class _RecordingChatAnthropic(ChatAnthropic):
             response = AIMessage(content="Transaction analysis completed.")
         self.model_calls += 1
         return ChatResult(generations=[ChatGeneration(message=response)])
+
+    async def _agenerate(self, messages, stop=None, run_manager=None, **kwargs):
+        # Never fall through to ChatAnthropic's network-backed async path.
+        return self._generate(messages, stop=stop, **kwargs)
 
     def get_num_tokens_from_messages(self, messages, tools=None, **kwargs):
         return 100
@@ -1093,6 +1097,127 @@ def test_lead_stops_after_draft_is_persisted_for_pending_review(tmp_path) -> Non
     assert model.model_calls == 1
     assert submitted == ["Cited draft."]
     assert json.loads(result["messages"][-1].content) == {"status": "Pending review"}
+
+
+def _ainvoke_team(model, tools, database_path: str, run_id: str) -> dict:
+    agent = build_deep_agent_team(
+        model,
+        tools,
+        load_agent_registry(),
+        _protector(),
+        _spending_guard(database_path),
+    )
+    return asyncio.run(
+        agent.ainvoke(
+            {"messages": [HumanMessage(content="Review this case.")]},
+            context={"run_id": run_id},
+        )
+    )
+
+
+def test_async_lead_delegates_to_assigned_specialist(tmp_path) -> None:
+    model = _RecordingChatAnthropic(model="claude-3-5-haiku-latest", api_key="sk-test")
+
+    result = _ainvoke_team(model, _tools(), str(tmp_path / "spend.sqlite"), "async-task-run")
+
+    lead_tools = {"task", "get_case", "submit_draft"}
+    offered = [set(names) for names in model.offered_tool_names]
+    assert offered[0] == lead_tools
+    assert AGENT_TOOLS["transaction_analyst"] in offered
+    assert model.model_calls == 3
+    assert result["messages"][-1].content == "Transaction analysis completed."
+
+
+@pytest.mark.parametrize(
+    ("tool_name", "tool_args", "error"),
+    [
+        (
+            "task",
+            {
+                "subagent_type": "transaction_analyst",
+                "description": "Review evidence.",
+                "transaction_id": "txn-42",
+            },
+            "evidence payload",
+        ),
+        (
+            "task",
+            {"subagent_type": "unknown_agent", "description": "Review evidence."},
+            "assigned specialist",
+        ),
+        (
+            "task",
+            {"subagent_type": "transaction_analyst", "description": "Use case_id case-1."},
+            "evidence payload fields",
+        ),
+        ("read_file", {"file_path": "/etc/passwd"}, "Tool is not permitted"),
+    ],
+)
+def test_async_lead_tool_boundaries_are_enforced(tmp_path, tool_name, tool_args, error) -> None:
+    model = _RecordingChatAnthropic(
+        model="claude-3-5-haiku-latest",
+        api_key="sk-test",
+        first_tool_name=tool_name,
+        first_tool_args=tool_args,
+    )
+
+    with pytest.raises(ToolException, match=error):
+        _ainvoke_team(model, _tools(), str(tmp_path / "spend.sqlite"), "async-boundary-run")
+
+
+def test_async_lead_stops_after_draft_is_persisted_for_pending_review(tmp_path) -> None:
+    submitted: list[str] = []
+
+    def submit_draft(draft: str) -> str:
+        submitted.append(draft)
+        return json.dumps({"status": "Pending review"})
+
+    submit_tool = StructuredTool.from_function(
+        func=submit_draft,
+        name="submit_draft",
+        description="Submit a cited draft for review.",
+    )
+    tools = [submit_tool if tool.name == "submit_draft" else tool for tool in _tools()]
+    model = _RecordingChatAnthropic(
+        model="claude-3-5-haiku-latest",
+        api_key="sk-test",
+        first_tool_name="submit_draft",
+        first_tool_args={"draft": "Cited draft."},
+    )
+
+    result = _ainvoke_team(model, tools, str(tmp_path / "spend.sqlite"), "async-submit-run")
+
+    assert model.model_calls == 1
+    assert submitted == ["Cited draft."]
+    assert json.loads(result["messages"][-1].content) == {"status": "Pending review"}
+
+
+def test_async_privacy_guard_checks_tool_args_and_sanitizes_results() -> None:
+    middleware = PrivacyGuardMiddleware(_protector())
+    clean_call = {"name": "get_case", "args": {"case_id": "case-1"}, "id": "c1"}
+    pii_call = {"name": "get_case", "args": {"note": "alice@example.com"}, "id": "c2"}
+
+    async def handler(request):
+        return ToolMessage(
+            content=json.dumps({"note": "Contact alice@example.com"}),
+            tool_call_id=request.tool_call["id"],
+        )
+
+    result = asyncio.run(
+        middleware.awrap_tool_call(
+            ToolCallRequest(tool_call=clean_call, tool=None, state={}, runtime=None),
+            handler,
+        )
+    )
+    assert "alice@example.com" not in result.content
+
+    with pytest.raises(ToolException, match="unredacted personal data"):
+        asyncio.run(
+            middleware.awrap_tool_call(
+                ToolCallRequest(tool_call=pii_call, tool=None, state={}, runtime=None),
+                handler,
+            )
+        )
 
 
 def test_pending_review_submission_cannot_share_a_model_tool_batch() -> None:

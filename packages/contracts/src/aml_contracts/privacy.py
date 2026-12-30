@@ -40,7 +40,30 @@ class PiiProtector:
         if len(run_key) < 32:
             raise ValueError("A run-scoped privacy key must contain at least 32 bytes")
         self._run_key = run_key
-        self._known_values = dict(known_values or {})
+        self._known_values = {
+            raw: category for raw, category in (known_values or {}).items() if raw
+        }
+        self._known_categories = {
+            raw.strip().casefold(): category for raw, category in self._known_values.items()
+        }
+        # One compiled pattern, longest value first, matched as a whole token so an ID such
+        # as "A001" is not cut out of a larger identifier such as "ALERT-R1-A001" (NFR-09).
+        self._known_pattern = (
+            re.compile(
+                r"(?<![\w-])(?:"
+                + "|".join(
+                    re.escape(raw) for raw in sorted(self._known_values, key=len, reverse=True)
+                )
+                + r")(?![\w-])",
+                re.IGNORECASE,
+            )
+            if self._known_values
+            else None
+        )
+
+    def with_known_values(self, known_values: Mapping[str, str]) -> "PiiProtector":
+        """Same run key, so tokens match, plus more raw values to redact from free text."""
+        return PiiProtector(self._run_key, {**self._known_values, **known_values})
 
     def token(self, value: str, category: str = "PII") -> str:
         normalized = value.strip().casefold()
@@ -49,16 +72,13 @@ class PiiProtector:
 
     def sanitize_text(self, value: str) -> str:
         sanitized = value
-        for raw, category in sorted(
-            self._known_values.items(), key=lambda item: len(item[0]), reverse=True
-        ):
-            if raw:
-                sanitized = re.sub(
-                    re.escape(raw),
-                    lambda _, raw=raw, category=category: self.token(raw, category),
-                    sanitized,
-                    flags=re.IGNORECASE,
-                )
+        if self._known_pattern is not None:
+            sanitized = self._known_pattern.sub(
+                lambda match: self.token(
+                    match.group(), self._known_categories[match.group().strip().casefold()]
+                ),
+                sanitized,
+            )
         protected: dict[str, str] = {}
 
         def hide_token(match: re.Match[str]) -> str:

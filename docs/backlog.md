@@ -43,7 +43,7 @@ remain incomplete.
 - [x] AGT-08 Agents stop at Pending review
 - [x] GOV-01 Approved models only: per-agent register, refused before any API call and logged
 - [x] GOV-02 Approved prompts and preloaded skills only
-- [ ] NFR-09 Only tokenized data reaches Claude (review 6)
+- [x] NFR-09 Only tokenized data reaches Claude (review 6): known names and IDs redacted from all gateway results, memos included
 - [ ] Three real runs, at most $0.30: measure cost and time (NFR-02)
 
 **Gate M2:** a cited draft, built through MCP tools only. Keep LangSmith off until OBS-01 passes.

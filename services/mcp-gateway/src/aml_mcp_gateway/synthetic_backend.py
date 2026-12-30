@@ -1,6 +1,7 @@
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date, timedelta
+from types import MappingProxyType
 from typing import Any
 
 from aml_contracts.privacy import PiiProtector, PrivacyViolation
@@ -102,6 +103,21 @@ class SyntheticDatasetToolBackend:
                     )
 
         self._prior_cases_by_customer = self._seed_prior_cases()
+        # Every raw name and ID in the dataset, not just this case's, so a memo naming
+        # another customer or account is still redacted (NFR-09). Categories match the
+        # field tokens, so a name in a memo gets the same token as the name field.
+        known: dict[str, str] = {}
+        for customer in dataset.customers:
+            known[customer.name] = "PERSON"
+            known[customer.id] = "CUSTOMER"
+        for account in dataset.accounts:
+            known[account.id] = "ACCOUNT"
+        for transaction in dataset.transactions:
+            known[transaction.counterparty_id] = "COUNTERPARTY"
+        self._known_identifiers = MappingProxyType(known)
+
+    def known_identifiers(self) -> Mapping[str, str]:
+        return self._known_identifiers
 
     async def execute(
         self, tool_name: str, context: ToolContext, arguments: Mapping[str, Any]
@@ -318,7 +334,7 @@ class SyntheticDatasetToolBackend:
             ),
         }
 
-        protector = self._pii_for_run(context.run_id)
+        protector = self._pii_for_run(context.run_id).with_known_values(self._known_identifiers)
         safe_draft = protector.sanitize_payload(rendered_draft)
         if not isinstance(safe_draft, dict):
             raise TypeError("Sanitized draft must be a JSON object")

@@ -51,6 +51,10 @@ system prompt and delegated objective, then obtain case evidence exclusively thr
 role-scoped MCP tools. Tool arguments and results remain under the existing role and privacy
 middlewares.
 
+Every guard middleware implements both the sync and async hooks with shared checks, so
+`ainvoke` (the production entry point) enforces the same role, delegation, and privacy
+boundaries as `invoke`.
+
 ## Approved prompts and skills
 
 `config/agents.yaml` lists exactly the five permitted roles, their prompt paths, tool

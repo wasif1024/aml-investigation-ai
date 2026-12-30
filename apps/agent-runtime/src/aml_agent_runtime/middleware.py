@@ -26,27 +26,43 @@ class PrivacyGuardMiddleware(AgentMiddleware):
         super().__init__()
         self._protector = protector
 
+    def _check_request(self, request: ModelRequest) -> None:
+        for message in request.messages:
+            _assert_message_clean(message, self._protector)
+
+    def _check_response(self, response: ModelResponse) -> None:
+        for message in response.result:
+            _assert_message_clean(message, self._protector)
+        self._protector.assert_clean(response.structured_response)
+
     def wrap_model_call(
         self,
         request: ModelRequest,
         handler: Callable[[ModelRequest], ModelResponse],
     ) -> ModelResponse:
-        for message in request.messages:
-            _assert_message_clean(message, self._protector)
+        self._check_request(request)
         response = handler(request)
-        for message in response.result:
-            _assert_message_clean(message, self._protector)
-        self._protector.assert_clean(response.structured_response)
+        self._check_response(response)
         return response
 
-    def wrap_tool_call(self, request: ToolCallRequest, handler: Callable[..., Any]) -> Any:
+    async def awrap_model_call(
+        self,
+        request: ModelRequest,
+        handler: Callable[[ModelRequest], Awaitable[ModelResponse]],
+    ) -> ModelResponse:
+        self._check_request(request)
+        response = await handler(request)
+        self._check_response(response)
+        return response
+
+    def _check_tool_args(self, request: ToolCallRequest) -> None:
         tool_args = request.tool_call.get("args", {})
         try:
             self._protector.assert_clean(tool_args)
         except ValueError as error:
             raise ToolException("Tool input contained unredacted personal data") from error
 
-        result = handler(request)
+    def _sanitize_tool_result(self, result: Any) -> Any:
         if not isinstance(result, ToolMessage):
             return result
         content = result.content
@@ -65,17 +81,35 @@ class PrivacyGuardMiddleware(AgentMiddleware):
             safe_content = self._protector.sanitize_payload(content)
         return result.model_copy(update={"content": safe_content})
 
+    def wrap_tool_call(self, request: ToolCallRequest, handler: Callable[..., Any]) -> Any:
+        self._check_tool_args(request)
+        return self._sanitize_tool_result(handler(request))
+
+    async def awrap_tool_call(
+        self, request: ToolCallRequest, handler: Callable[..., Awaitable[Any]]
+    ) -> Any:
+        self._check_tool_args(request)
+        return self._sanitize_tool_result(await handler(request))
+
 
 class ToolAccessMiddleware(AgentMiddleware):
     def __init__(self, allowed_tools: frozenset[str]):
         super().__init__()
         self._allowed_tools = allowed_tools
 
-    def wrap_tool_call(self, request: ToolCallRequest, handler: Callable[..., Any]) -> Any:
-        tool_name = request.tool_call.get("name")
-        if tool_name not in self._allowed_tools:
+    def _check(self, request: ToolCallRequest) -> None:
+        if request.tool_call.get("name") not in self._allowed_tools:
             raise ToolException("Tool is not permitted for this agent role")
+
+    def wrap_tool_call(self, request: ToolCallRequest, handler: Callable[..., Any]) -> Any:
+        self._check(request)
         return handler(request)
+
+    async def awrap_tool_call(
+        self, request: ToolCallRequest, handler: Callable[..., Awaitable[Any]]
+    ) -> Any:
+        self._check(request)
+        return await handler(request)
 
 
 class DelegationBoundaryMiddleware(AgentMiddleware):
@@ -100,11 +134,10 @@ class DelegationBoundaryMiddleware(AgentMiddleware):
         self._allowed_delegates = allowed_delegates
         self._protector = protector
 
-    def wrap_tool_call(self, request: ToolCallRequest, handler: Callable[..., Any]) -> Any:
-        tool_name = request.tool_call.get("name")
-        if tool_name != "task":
+    def _check(self, request: ToolCallRequest) -> None:
+        if request.tool_call.get("name") != "task":
             # Non-delegation lead tools are governed by ToolAccessMiddleware.
-            return handler(request)
+            return
 
         args = request.tool_call.get("args", {})
         if not isinstance(args, dict):
@@ -131,7 +164,16 @@ class DelegationBoundaryMiddleware(AgentMiddleware):
             raise ToolException(
                 "Delegation objective contained unredacted personal data"
             ) from error
+
+    def wrap_tool_call(self, request: ToolCallRequest, handler: Callable[..., Any]) -> Any:
+        self._check(request)
         return handler(request)
+
+    async def awrap_tool_call(
+        self, request: ToolCallRequest, handler: Callable[..., Awaitable[Any]]
+    ) -> Any:
+        self._check(request)
+        return await handler(request)
 
 
 class ModelSpendingMiddleware(AgentMiddleware):

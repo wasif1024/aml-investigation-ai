@@ -134,7 +134,7 @@
     <text class="card-title" x="986" y="282">Case service</text>
     <text class="body" x="986" y="309">States · assignment · owner-started runs</text>
     <text class="body" x="986" y="334">Stopped runs: partial work + manual-work flag</text>
-    <text class="small" x="986" y="357">Draft review + FP closure built; four-eyes, governance, API pending</text>
+    <text class="small" x="986" y="357">Draft review, FP closure, four-eyes built; SAR export, API pending</text>
   </g>
 
   <g aria-label="Detection and governed agent foundations">

@@ -43,34 +43,35 @@ def test_case_transitions_cover_review_escalation_and_terminal_states(tmp_path) 
     )
     assert pending.state == CaseState.PENDING_REVIEW
 
-    l2 = store.transition(
+    l2 = store.propose_escalation(
         case_id="case-1",
-        action=CaseAction.PROPOSE_ESCALATION,
         role="l1_investigator",
         actor_id="l1-1",
+        reason="Funnel pattern is cited.",
+        draft_version=1,
     )
     assert l2.state == CaseState.L2_REVIEW
 
-    rejected_l2 = store.transition(
+    rejected_l2 = store.reject_escalation(
         case_id="case-1",
-        action=CaseAction.REJECT_L2,
         role="l2_senior_investigator",
         actor_id="l2-1",
         reason="Evidence is not sufficient",
     )
     assert rejected_l2.state == CaseState.PENDING_REVIEW
 
-    escalated_again = store.transition(
+    escalated_again = store.propose_escalation(
         case_id="case-1",
-        action=CaseAction.PROPOSE_ESCALATION,
         role="l1_investigator",
         actor_id="l1-1",
+        reason="Added counterparty evidence.",
+        draft_version=2,
     )
-    store.transition(
+    store.approve_escalation(
         case_id="case-1",
-        action=CaseAction.APPROVE_L2,
         role="l2_senior_investigator",
         actor_id="l2-1",
+        reason="Independent review agrees.",
     )
     mlro_review = store.get("case-1")
     assert mlro_review is not None
@@ -85,11 +86,12 @@ def test_case_transitions_cover_review_escalation_and_terminal_states(tmp_path) 
     )
     assert rejected_mlro.state == CaseState.PENDING_REVIEW
 
-    escalated_again = store.transition(
+    escalated_again = store.propose_escalation(
         case_id="case-1",
-        action=CaseAction.PROPOSE_ESCALATION,
         role="l1_investigator",
         actor_id="l1-1",
+        reason="MLRO evidence added.",
+        draft_version=3,
     )
     assert escalated_again.state == CaseState.L2_REVIEW
 
@@ -202,7 +204,7 @@ def test_info_request_and_role_boundaries_are_enforced(tmp_path) -> None:
     )
     assert returned.state == CaseState.IN_REVIEW
 
-    with pytest.raises(CaseTransitionError, match="cannot close"):
+    with pytest.raises(CaseTransitionError, match="cannot perform"):
         store.close_false_positive(
             case_id="case-1",
             role="mlro",

@@ -1,4 +1,5 @@
-"""HIT-01 and HIT-02: the case's L1 owner reviews the agent draft and may close the case.
+"""HIT-01 to HIT-03: the L1 owner reviews the draft, closes or proposes escalation, and an
+independent L2 decides the escalation (four-eyes).
 
 Every decision needs a reason. Every edit is a new draft version that must pass the same
 citation, number, schema and privacy checks as the agent's draft, because both go through
@@ -43,6 +44,30 @@ class CaseLookup(Protocol):
 
     def close_false_positive(
         self, *, case_id: str, actor_id: str, role: str, reason: str, draft_version: int
+    ) -> CaseRecord: ...
+
+    def propose_escalation(
+        self, *, case_id: str, actor_id: str, role: str, reason: str, draft_version: int
+    ) -> CaseRecord: ...
+
+    def approve_escalation(
+        self,
+        *,
+        case_id: str,
+        actor_id: str,
+        role: str,
+        reason: str,
+        other_investigators: frozenset[str],
+    ) -> CaseRecord: ...
+
+    def reject_escalation(
+        self,
+        *,
+        case_id: str,
+        actor_id: str,
+        role: str,
+        reason: str,
+        other_investigators: frozenset[str],
     ) -> CaseRecord: ...
 
 
@@ -181,22 +206,7 @@ class SQLiteDraftReviewStore:
         The accepted version must recommend ``close``. To close against a different
         recommendation, the owner first edits it, with a reason (HIT-01), and accepts the edit.
         """
-        if not reason.strip():
-            raise ReviewError("A reason is required to close a case as a false positive")
-        self._assert_owner_may_review(case_id, actor_id, role)
-        with sqlite3.connect(self._database_path) as connection:
-            latest = self._latest_row(connection, case_id)
-            if latest is None:
-                raise ReviewError(f"Case {case_id} has no draft under review")
-            version = latest[0]
-            if self._version_outcome(connection, case_id, version) != ReviewAction.ACCEPT:
-                raise ReviewError("Accept a draft version before closing the case")
-        recommendation = json.loads(latest[5]).get("recommendation")
-        if recommendation != "close":
-            raise ReviewError(
-                f"The accepted draft recommends {recommendation!r}; edit it to recommend "
-                "'close', with a reason, before closing as a false positive"
-            )
+        version = self._owner_basis(case_id, actor_id, role, reason, "close")
         closed = self._cases.close_false_positive(
             case_id=case_id,
             actor_id=actor_id,
@@ -204,19 +214,118 @@ class SQLiteDraftReviewStore:
             reason=reason.strip(),
             draft_version=version,
         )
-        if self._audit is not None:
-            self._audit.append(
-                "case.closed_false_positive",
-                {
-                    "control": "HIT-02",
-                    "case_id": case_id,
-                    "actor_id": actor_id,
-                    "role": role,
-                    "reason": reason.strip(),
-                    "draft_version": version,
-                },
-            )
+        self._audit_case_event(
+            "case.closed_false_positive", "HIT-02", case_id, actor_id, role, reason, version
+        )
         return closed
+
+    def propose_escalation(
+        self, *, case_id: str, actor_id: str, role: str, reason: str
+    ) -> CaseRecord:
+        """HIT-03: the L1 owner proposes escalation on an accepted ``escalate`` draft."""
+        version = self._owner_basis(case_id, actor_id, role, reason, "escalate")
+        proposed = self._cases.propose_escalation(
+            case_id=case_id,
+            actor_id=actor_id,
+            role=role,
+            reason=reason.strip(),
+            draft_version=version,
+        )
+        self._audit_case_event(
+            "escalation.proposed", "HIT-03", case_id, actor_id, role, reason, version
+        )
+        return proposed
+
+    def approve_escalation(
+        self, *, case_id: str, actor_id: str, role: str, reason: str
+    ) -> CaseRecord:
+        """HIT-03 four-eyes: an L2 who neither investigated nor reviewed the case approves."""
+        approved = self._cases.approve_escalation(
+            case_id=case_id,
+            actor_id=actor_id,
+            role=role,
+            reason=reason,
+            other_investigators=self.reviewers(case_id),
+        )
+        self._audit_case_event(
+            "escalation.approved_l2", "HIT-03", case_id, actor_id, role, reason, None
+        )
+        return approved
+
+    def reject_escalation(
+        self, *, case_id: str, actor_id: str, role: str, reason: str
+    ) -> CaseRecord:
+        """HIT-03: an independent L2 rejects the escalation with a reason."""
+        rejected = self._cases.reject_escalation(
+            case_id=case_id,
+            actor_id=actor_id,
+            role=role,
+            reason=reason,
+            other_investigators=self.reviewers(case_id),
+        )
+        self._audit_case_event(
+            "escalation.rejected_l2", "HIT-03", case_id, actor_id, role, reason, None
+        )
+        return rejected
+
+    def reviewers(self, case_id: str) -> frozenset[str]:
+        """People who reviewed or wrote any version of the case's draft."""
+        with sqlite3.connect(self._database_path) as connection:
+            rows = connection.execute(
+                """
+                SELECT actor_id FROM review_decisions WHERE case_id = ?
+                UNION SELECT author_id FROM draft_versions
+                WHERE case_id = ? AND source = 'l1_edit'
+                """,
+                (case_id, case_id),
+            ).fetchall()
+        return frozenset(row[0] for row in rows)
+
+    def _owner_basis(
+        self, case_id: str, actor_id: str, role: str, reason: str, recommendation: str
+    ) -> int:
+        """The accepted latest version the owner's decision rests on; it must match."""
+        if not reason.strip():
+            raise ReviewError("A reason is required for this decision")
+        self._assert_owner_may_review(case_id, actor_id, role)
+        with sqlite3.connect(self._database_path) as connection:
+            latest = self._latest_row(connection, case_id)
+            if latest is None:
+                raise ReviewError(f"Case {case_id} has no draft under review")
+            version = latest[0]
+            if self._version_outcome(connection, case_id, version) != ReviewAction.ACCEPT:
+                raise ReviewError("Accept a draft version before deciding the case")
+        accepted = json.loads(latest[5]).get("recommendation")
+        if accepted != recommendation:
+            raise ReviewError(
+                f"The accepted draft recommends {accepted!r}; edit it to recommend "
+                f"{recommendation!r}, with a reason, before this decision"
+            )
+        return version
+
+    def _audit_case_event(
+        self,
+        event_type: str,
+        control: str,
+        case_id: str,
+        actor_id: str,
+        role: str,
+        reason: str,
+        draft_version: int | None,
+    ) -> None:
+        if self._audit is None:
+            return
+        self._audit.append(
+            event_type,
+            {
+                "control": control,
+                "case_id": case_id,
+                "actor_id": actor_id,
+                "role": role,
+                "reason": reason.strip(),
+                "draft_version": draft_version,
+            },
+        )
 
     def latest_version(self, case_id: str) -> DraftVersion:
         with sqlite3.connect(self._database_path) as connection:

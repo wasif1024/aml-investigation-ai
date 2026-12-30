@@ -2,9 +2,9 @@
 
 Draft review, four-eyes approval and SAR draft export. Covers HIT-01 to HIT-04.
 
-Status: HIT-01 draft review and HIT-02 false-positive closure are implemented as a SQLite
-foundation (`aml_approval`). HIT-03, HIT-04, the API in front of it and production
-persistence are not started.
+Status: HIT-01 draft review, HIT-02 false-positive closure and HIT-03 four-eyes escalation
+are implemented as a SQLite foundation (`aml_approval`). HIT-04, the API in front of it and
+production persistence are not started.
 
 ## Draft review (HIT-01)
 
@@ -37,3 +37,12 @@ reason, and accepts the edit; a rejected draft is never the basis for closure. T
 store records the user, role, time, reason and draft version atomically. With an audit sink,
 a `case.closed_false_positive` event follows the case write; the two stores are separate
 databases, so the persistent audit wiring (AUD-01 sink) must make this durable.
+
+## Four-eyes escalation (HIT-03)
+
+`propose_escalation` lets the L1 owner propose escalation, with a reason, on an accepted
+draft version that recommends `escalate`; like closure, a different recommendation must be
+edited first. `approve_escalation` and `reject_escalation` pass `reviewers(case_id)`
+(everyone who decided on or wrote a draft version) to the case store, which refuses any L2
+who investigated or reviewed the case. Self-approval is therefore refused whatever role the
+person signs in with. Each step appends an `escalation.*` audit event when a sink is given.

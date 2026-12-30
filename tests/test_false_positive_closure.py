@@ -101,7 +101,7 @@ def test_case_store_enforces_the_same_rules_without_the_approval_service(tmp_pat
         )
     for kwargs, error in (
         ({"actor_id": "another-l1"}, "assigned L1"),
-        ({"role": "l2_senior_investigator"}, "cannot close"),
+        ({"role": "l2_senior_investigator"}, "cannot perform"),
         ({"reason": " "}, "reason is required"),
         ({"draft_version": 0}, "positive draft version"),
         ({"draft_version": True}, "positive draft version"),

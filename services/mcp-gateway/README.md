@@ -7,7 +7,10 @@ case-scoped projections of the label-free Phase 1 dataset. Profile and graph sum
 only alert-linked transactions; the graph reports a one-hop limit. Prior-case results are
 explicitly marked synthetic metadata without historical transaction details. Every result
 still passes through `ToolGateway` for run-scoped PII tokenization and untrusted-memo
-delimiting. Rule metadata includes its configured status; the current demonstration rules
+delimiting. The backend's `known_identifiers()` lists every customer name and customer,
+account and counterparty ID in the dataset, and the gateway redacts each of them wherever it
+appears, including inside memos (NFR-09). Matching is by whole token, so evidence and alert
+IDs that contain an account ID stay citable. Rule metadata includes its configured status; the current demonstration rules
 are drafts, not approved production rules.
 
 Inject `SQLitePendingDraftStore` to enable `submit_draft`. The draft accepts typed transaction

@@ -173,6 +173,18 @@ checks model responses and tool arguments, and sanitizes tool results before the
 call. The same run-scoped protector must be supplied wherever the gateway and runtime share
 tokens.
 
+NFR-09 (only tokenized names and masked identifiers reach Claude) also covers free text.
+Every `ToolBackend` exposes `known_identifiers()`: each raw name and ID it holds, mapped to a
+token category. `ToolGateway` adds them to the run's protector with
+`PiiProtector.with_known_values`, so a name or ID inside a memo is replaced by the same
+token as its structured field. The synthetic backend lists every customer name and
+customer, account and counterparty ID in the dataset, not only the current case's, so a
+memo naming another customer is redacted too. Known values are compiled into one
+case-insensitive pattern, longest first, and match only whole tokens, so an ID is never cut
+out of a larger identifier such as `ALERT-R1-A001`. When the application builds the
+runtime's run protector, it must pass the same known identifiers, so the case brief and the
+model-boundary checks in `PrivacyGuardMiddleware` see the same values.
+
 LangSmith integration is opt-in. `langsmith_client_from_environment` returns no client
 unless `LANGSMITH_TRACING=true`; when enabled it requires `LANGSMITH_API_KEY` and installs
 input, output, and metadata redactors. The application must use this client for traced

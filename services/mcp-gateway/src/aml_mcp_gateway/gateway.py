@@ -1,5 +1,6 @@
 import hashlib
 import json
+from collections import OrderedDict
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import date
@@ -15,6 +16,8 @@ from pydantic import (
     field_validator,
     model_validator,
 )
+
+_PROTECTOR_CACHE_SIZE = 64
 
 
 class ToolDenied(PermissionError):
@@ -168,6 +171,13 @@ class ToolBackend(Protocol):
 
     async def alert_belongs_to_case(self, case_id: str, alert_id: str) -> bool: ...
 
+    def known_identifiers(self) -> Mapping[str, str]:
+        """Raw names and IDs the backend holds, mapped to their token category (NFR-09).
+
+        The gateway redacts each of them wherever it appears, including free-text memos.
+        """
+        ...
+
 
 class AuditSink(Protocol):
     def append(self, event: ToolAuditEvent) -> None: ...
@@ -188,6 +198,21 @@ class ToolGateway:
         self._backend = backend
         self._audit = audit
         self._pii_for_run = pii_for_run
+        self._protectors: OrderedDict[str, PiiProtector] = OrderedDict()
+
+    def _protector(self, run_id: str) -> PiiProtector:
+        """The run's protector plus every identifier the backend knows, cached per run."""
+        protector = self._protectors.get(run_id)
+        if protector is None:
+            protector = self._pii_for_run(run_id).with_known_values(
+                self._backend.known_identifiers()
+            )
+            self._protectors[run_id] = protector
+            if len(self._protectors) > _PROTECTOR_CACHE_SIZE:
+                self._protectors.popitem(last=False)
+        else:
+            self._protectors.move_to_end(run_id)
+        return protector
 
     async def invoke(
         self,
@@ -231,7 +256,7 @@ class ToolGateway:
                 raise
             if not isinstance(result, Mapping):
                 raise TypeError("Tool backend must return a JSON object")
-            safe_result = self._pii_for_run(identity.run_id).sanitize_payload(dict(result))
+            safe_result = self._protector(identity.run_id).sanitize_payload(dict(result))
             if not isinstance(safe_result, dict):
                 raise TypeError("Sanitized tool result must be a JSON object")
             json.dumps(safe_result, allow_nan=False)

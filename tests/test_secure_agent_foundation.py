@@ -115,6 +115,9 @@ class _GatewayBackend:
     async def alert_belongs_to_case(self, case_id, alert_id):
         return alert_id == "alert-1"
 
+    def known_identifiers(self):
+        return {}
+
 
 class _CaseEvidenceBackend:
     def __init__(self, payload: dict[str, object]) -> None:
@@ -128,6 +131,9 @@ class _CaseEvidenceBackend:
 
     async def alert_belongs_to_case(self, case_id, alert_id):
         return True
+
+    def known_identifiers(self):
+        return {}
 
 
 class _AuditSink:

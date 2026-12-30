@@ -57,7 +57,7 @@ token count and refuses a call if it would cross the 200,000-token run limit.
 
 | # | Gap | Suggestion |
 | --- | --- | --- |
-| 6 | Memos are free text that the agents read, but NFR-09 allows only tokenized names to reach Claude. A memo can contain a name. | Redact memos in the gateway too |
+| 6 | Memos are free text that the agents read, but NFR-09 allows only tokenized names to reach Claude. A memo can contain a name. | Done (NFR-09): the gateway redacts every known name and ID from memos, as whole tokens |
 | 7 | An L1 may edit the draft (HIT-01), but nothing re-checks it. An edit can add an uncited claim to the SAR draft. | Run the citation and number checks on every saved version |
 | 8 | EV-04 compares amounts and dates with the evidence. That is unreliable on free prose. | Addressed by AGT-04: accept typed case-evidence claims and render prose from validated values |
 | 9 | EV-06 compares two runs, but model output varies between runs, so some differences are chance. Even 0 of 30 only shows a true rate below about 10%. | Repeat each pair, and report the range with the score |

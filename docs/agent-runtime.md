@@ -211,6 +211,20 @@ a real agent team, and scan every captured request body: no known name or ID, em
 text or token appears. The same capture against the previous hook-based client found the raw
 customer name, IDs, email and memo text in tool outputs and errors.
 
+Trace tags (OBS-02): `run_planned_investigation` takes the GOV-01 `agent_models` register and
+wraps the whole run, planner call included, in `tagged_trace_context`. Every exported run
+then carries the tags `case:<id>`, `run:<id>`, `model:<id>` and `prompt:<agent>:v<n>`, and
+metadata with the case ID, run ID, approved model per agent, prompt versions and full
+prompt and skill pins, so any trace can be matched to its case record and audit events.
+
+`tagged_trace_context` layers onto the current LangSmith context. A bare
+`tracing_context(tags=...)` replaces the caller's client with the default one, which has no
+anonymizer; this happened during development and sent synthetic test traces, unredacted, to
+the public LangSmith endpoint, where they were rejected as unauthorized. The helper keeps the
+current client and refuses the run (`UnredactedTracingError`) if tracing is on without an
+anonymizing client. An autouse test fixture fails any test whose traces would reach a real
+LangSmith endpoint.
+
 ## Not yet delivered
 
 - Production token issuance, reviewer API/UI, and end-to-end run wiring.

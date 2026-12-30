@@ -26,6 +26,7 @@ from langchain.agents.middleware import ModelRequest, ModelResponse
 from langchain_core.messages import AIMessage, HumanMessage
 
 from tests.test_secure_agent_foundation import (
+    _agent_models,
     _plan,
     _protector,
     _RecordingChatAnthropic,
@@ -214,6 +215,7 @@ def test_refusal_during_a_run_is_recorded_as_a_failure_not_a_limit(tmp_path) -> 
                 agent=_Agent(),
                 limiter=RunLimiter(RunLimits(), switch=_SwitchOn()),
                 stop_recorder=recorder,
+                agent_models=_agent_models(APPROVED),
             )
         )
 

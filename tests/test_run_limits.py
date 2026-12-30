@@ -123,6 +123,7 @@ def _run(agent, limiter, case_store, plan_store=None):
             agent=agent,
             limiter=limiter,
             stop_recorder=case_store,
+            agent_models=_agent_models("claude-3-5-haiku-latest"),
         )
     )
 

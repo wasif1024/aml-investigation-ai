@@ -16,6 +16,10 @@ caps:
   run_usd: 0.10
   project_usd: 10.00
   call_output_tokens: 4096
+  # AGT-06 run limits. A run hitting any cap stops, saves partial work and is flagged.
+  run_steps: 50 # model calls across the lead and all specialists
+  run_tool_calls: 60 # tool calls across the lead and all specialists, including task
+  run_seconds: 300 # wall clock; NFR-02 expects 95% of runs to finish within 180
 
 # USD per million tokens. Check against the pricing page before the first real run.
 pricing:

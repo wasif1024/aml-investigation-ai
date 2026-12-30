@@ -1,6 +1,8 @@
+import asyncio
 import json
 import sqlite3
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from typing import Any, Literal, Protocol
 
 from aml_contracts.privacy import PiiProtector
@@ -8,8 +10,9 @@ from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import HumanMessage, SystemMessage
 from pydantic import BaseModel, ConfigDict, Field
 
+from .limits import LIMIT_REASONS, RunLimiter, RunLimitExceeded, RunLimitName
 from .registry import AgentRegistry
-from .spending import ModelSpendingGuard, RunContext
+from .spending import BudgetExceeded, ModelSpendingGuard, RunContext
 
 SpecialistName = Literal[
     "transaction_analyst",
@@ -156,6 +159,70 @@ async def create_and_store_plan(
     return plan
 
 
+class RunStopRecorder(Protocol):
+    """Services-layer port that records a stopped run (implemented by the case store)."""
+
+    def stop_investigation_run(
+        self, *, run_id: str, reason: str, partial_work: Mapping[str, Any]
+    ) -> Any: ...
+
+
+@dataclass(frozen=True)
+class StoppedRun:
+    run_id: str
+    limit: RunLimitName
+    reason: str
+    partial_work: Mapping[str, Any]
+
+
+# The spending guard's limit messages. Any other BudgetExceeded is a refusal, not a limit.
+_BUDGET_LIMITS: dict[str, RunLimitName] = {
+    "Per-run token limit would be exceeded": "tokens",
+    "Per-run spending limit would be exceeded": "cost",
+    "Project spending limit would be exceeded": "cost",
+    "Actual model usage exceeded the per-run spending cap": "cost",
+    "Actual model usage exceeded the project spending cap": "cost",
+    "Provider usage exceeded its reservation; subsequent calls are blocked": "cost",
+}
+
+
+def _budget_limit(error: BudgetExceeded) -> RunLimitName | None:
+    return _BUDGET_LIMITS.get(str(error))
+
+
+def _partial_work(
+    *,
+    run_id: str,
+    outcome: Literal["stopped", "failed"],
+    limit: RunLimitName | None,
+    plan: InvestigationPlan | None,
+    limiter: RunLimiter,
+    protector: PiiProtector,
+) -> dict[str, Any]:
+    usage = limiter.snapshot(run_id)
+    payload = {
+        "outcome": outcome,
+        "limit": limit,
+        "plan": plan.model_dump() if plan is not None else None,
+        "usage": {
+            "model_steps": usage.steps if usage else 0,
+            "tool_calls": usage.tool_calls if usage else 0,
+            "elapsed_seconds": round(limiter.elapsed_seconds(run_id), 3) if usage else 0,
+        },
+        "limits": {
+            "max_steps": limiter.limits.max_steps,
+            "max_tool_calls": limiter.limits.max_tool_calls,
+            "max_seconds": limiter.limits.max_seconds,
+        },
+        "completed_tool_calls": usage.completed_tools if usage else [],
+    }
+    safe = protector.sanitize_payload(payload)
+    if not isinstance(safe, dict):
+        raise TypeError("Sanitized partial work must be a JSON object")
+    protector.assert_clean(safe)
+    return safe
+
+
 async def run_planned_investigation(
     *,
     run_id: str,
@@ -166,17 +233,73 @@ async def run_planned_investigation(
     generator: PlanGenerator,
     store: PlanStore,
     agent: AgentRunner,
+    limiter: RunLimiter,
+    stop_recorder: RunStopRecorder,
 ) -> Any:
-    plan = await create_and_store_plan(
-        run_id, case_id, case_brief, registry, protector, generator, store
-    )
-    safe_case_brief = protector.sanitize_untrusted_text(case_brief)
-    prompt = (
-        f"Run {run_id} for case {case_id}. Follow this trusted plan, which has already "
-        f"been stored before any tool call:\n{plan.model_dump_json()}\n\n"
-        f"Case brief:\n{safe_case_brief}"
-    )
-    return await agent.ainvoke(
-        {"messages": [HumanMessage(content=prompt)]},
-        context=RunContext(run_id=run_id),
-    )
+    """Run one bounded investigation (AGT-06).
+
+    ``limiter`` must be the one the agent team was built with. A run that hits a step,
+    tool-call, wall-clock, token or cost limit is stopped: its sanitized partial work is
+    saved, the case keeps its state and is flagged for manual work, and a ``StoppedRun``
+    is returned. Any other failure is recorded the same way and then re-raised (NFR-11).
+    """
+    limiter.start(run_id)
+    plan: InvestigationPlan | None = None
+    deadline = asyncio.timeout(limiter.limits.max_seconds)
+    try:
+        try:
+            async with deadline:
+                limiter.count_step(run_id)  # the planner's model call
+                plan = await create_and_store_plan(
+                    run_id, case_id, case_brief, registry, protector, generator, store
+                )
+                safe_case_brief = protector.sanitize_untrusted_text(case_brief)
+                prompt = (
+                    f"Run {run_id} for case {case_id}. Follow this trusted plan, which has "
+                    f"already been stored before any tool call:\n{plan.model_dump_json()}\n\n"
+                    f"Case brief:\n{safe_case_brief}"
+                )
+                return await agent.ainvoke(
+                    {"messages": [HumanMessage(content=prompt)]},
+                    context=RunContext(run_id=run_id),
+                )
+        except RunLimitExceeded as error:
+            limit: RunLimitName | None = error.limit
+        except TimeoutError:
+            if not deadline.expired():
+                raise
+            limit = "wall_clock"
+        except BudgetExceeded as error:
+            limit = _budget_limit(error)
+            if limit is None:
+                raise
+    except Exception as error:
+        stop_recorder.stop_investigation_run(
+            run_id=run_id,
+            reason=f"Run failed: {type(error).__name__}.",
+            partial_work=_partial_work(
+                run_id=run_id,
+                outcome="failed",
+                limit=None,
+                plan=plan,
+                limiter=limiter,
+                protector=protector,
+            ),
+        )
+        raise
+    else:
+        partial_work = _partial_work(
+            run_id=run_id,
+            outcome="stopped",
+            limit=limit,
+            plan=plan,
+            limiter=limiter,
+            protector=protector,
+        )
+        reason = LIMIT_REASONS[limit]
+        stop_recorder.stop_investigation_run(
+            run_id=run_id, reason=reason, partial_work=partial_work
+        )
+        return StoppedRun(run_id=run_id, limit=limit, reason=reason, partial_work=partial_work)
+    finally:
+        limiter.finish(run_id)

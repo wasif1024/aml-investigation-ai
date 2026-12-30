@@ -10,6 +10,7 @@ from deepagents import (
     register_harness_profile,
 )
 
+from .limits import RunLimiter, RunLimitMiddleware, RunLimits
 from .middleware import (
     DelegationBoundaryMiddleware,
     ModelSpendingMiddleware,
@@ -51,7 +52,10 @@ def build_deep_agent_team(
     protector: PiiProtector,
     spending_guard: ModelSpendingGuard | None = None,
     provider: str = "anthropic",
+    run_limiter: RunLimiter | None = None,
 ) -> Any:
+    # Every agent in the team shares one limiter, so AGT-06 limits cover the whole run.
+    limiter = run_limiter if run_limiter is not None else RunLimiter(RunLimits())
     if spending_guard is None and not getattr(model, "_is_rehearsal", False):
         raise ValueError("A live model requires a model spending guard")
     tools_by_name = {tool.name: tool for tool in mcp_tools}
@@ -70,6 +74,7 @@ def build_deep_agent_team(
                 "system_prompt": definition.system_prompt,
                 "tools": [tools_by_name[tool] for tool in sorted(definition.tools)],
                 "middleware": [
+                    RunLimitMiddleware(limiter),
                     ToolAccessMiddleware(definition.tools),
                     *(
                         [ModelSpendingMiddleware(spending_guard, protector)]
@@ -96,6 +101,7 @@ def build_deep_agent_team(
         system_prompt=lead.system_prompt,
         subagents=subagents,
         middleware=[
+            RunLimitMiddleware(limiter),
             ToolAccessMiddleware(frozenset(lead.tools | {"task"})),
             DelegationBoundaryMiddleware(
                 frozenset(lead.delegates),

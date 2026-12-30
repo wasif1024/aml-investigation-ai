@@ -34,3 +34,8 @@ The assigned L1 investigator is the only owner allowed to start a case run. Star
 is atomic: the run record is inserted, the case moves from `Assigned` to `In review`, and
 the state-transition history is appended in the same SQLite transaction. A duplicate run ID,
 an unassigned case, a non-owner caller, or a second active run is rejected.
+
+`stop_investigation_run` records a run that hit an AGT-06 limit or failed. Atomically, it
+marks the run `Stopped` with its reason, time, and already-sanitized partial work; sets the
+case's `manual_work` flag while keeping its state (NFR-11); and appends a `stop_run`
+transition by the `system` role. Only a `Running` run can be stopped.

@@ -39,7 +39,7 @@ remain incomplete.
 - [x] AGT-03 Delegation, with data only through MCP: fixed specialist targets and objective-only task calls
 - [x] AGT-04 Typed evidence claims; validate citations and amount/date/direction/rule values, then render the summary
 - [x] AGT-05 Recommendation, confidence, limitations: required schema fields, at least one limitation code, fixed-text conclusion
-- [ ] AGT-06 Run limits (NFR-11)
+- [x] AGT-06 Run limits (NFR-11): steps, tool calls, wall clock, tokens and cost; stop, save sanitized partial work, flag the case
 - [x] AGT-08 Agents stop at Pending review
 - [ ] GOV-01 Approved models only
 - [x] GOV-02 Approved prompts and preloaded skills only

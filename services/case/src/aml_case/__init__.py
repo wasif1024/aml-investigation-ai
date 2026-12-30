@@ -7,8 +7,10 @@ from .states import (
     CaseState,
     CaseTransitionError,
     InvestigationRun,
+    QueueResult,
     RunStatus,
     SQLiteCaseStore,
+    case_age_days,
 )
 
 __all__ = [
@@ -20,6 +22,8 @@ __all__ = [
     "CaseState",
     "CaseTransitionError",
     "InvestigationRun",
+    "QueueResult",
     "RunStatus",
     "SQLiteCaseStore",
+    "case_age_days",
 ]

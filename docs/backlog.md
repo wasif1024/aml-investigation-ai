@@ -49,7 +49,7 @@ remain incomplete.
 **Gate M2:** a cited draft, built through MCP tools only. Keep LangSmith off until OBS-01 passes.
 
 ## Phase 3, weeks 5-6: review and control
-- [ ] HIT-01 Accept, edit or reject, with edits re-checked (review 7)
+- [x] HIT-01 Accept, edit or reject, with edits re-checked (review 7): reasons required, versioned drafts, append-only decisions
 - [ ] HIT-02 Close as false positive
 - [ ] HIT-03 Four-eyes approval
 - [ ] HIT-04 SAR draft export

@@ -19,7 +19,7 @@ from .middleware import (
     ToolAccessMiddleware,
 )
 from .registry import AgentRegistry
-from .spending import ModelSpendingGuard, RunContext
+from .spending import GovernanceAuditSink, ModelSpendingGuard, RunContext, model_id
 
 FILESYSTEM_TOOLS = frozenset(
     {"ls", "read_file", "write_file", "edit_file", "delete", "glob", "grep", "execute"}
@@ -53,11 +53,17 @@ def build_deep_agent_team(
     spending_guard: ModelSpendingGuard | None = None,
     provider: str = "anthropic",
     run_limiter: RunLimiter | None = None,
+    audit: GovernanceAuditSink | None = None,
 ) -> Any:
     # Every agent in the team shares one limiter, so AGT-06 limits cover the whole run.
     limiter = run_limiter if run_limiter is not None else RunLimiter(RunLimits())
     if spending_guard is None and not getattr(model, "_is_rehearsal", False):
         raise ValueError("A live model requires a model spending guard")
+    if spending_guard is not None and not getattr(model, "_is_rehearsal", False):
+        # GOV-01: refuse an unlisted model for any agent before the graph or any API call.
+        model_name = model_id(model)
+        for agent_name in registry.agents:
+            spending_guard.policy.assert_agent_model(agent_name, model_name, audit)
     tools_by_name = {tool.name: tool for tool in mcp_tools}
     if len(tools_by_name) != len(mcp_tools) or set(tools_by_name) != ALL_TOOLS:
         raise ValueError("MCP server must expose exactly the seven reviewed AML tools")
@@ -77,7 +83,7 @@ def build_deep_agent_team(
                     RunLimitMiddleware(limiter),
                     ToolAccessMiddleware(definition.tools),
                     *(
-                        [ModelSpendingMiddleware(spending_guard, protector)]
+                        [ModelSpendingMiddleware(spending_guard, protector, name, audit)]
                         if spending_guard is not None
                         else []
                     ),
@@ -109,7 +115,7 @@ def build_deep_agent_team(
             ),
             PendingReviewStopMiddleware(),
             *(
-                [ModelSpendingMiddleware(spending_guard, protector)]
+                [ModelSpendingMiddleware(spending_guard, protector, "lead", audit)]
                 if spending_guard is not None
                 else []
             ),

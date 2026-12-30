@@ -40,6 +40,25 @@ schema validation; the stored draft ends with a fixed-text `conclusion` built fr
 values (AGT-05). The reviewer API/UI, token issuer,
 and end-to-end run wiring are not connected; this local adapter is not a production data source.
 
+## Approved models only (GOV-01)
+
+The `agents:` map in `config/claude-policy.yaml` is the approved model register: it names
+the one model each agent may use, and `SpendingPolicy.load` refuses the file until it is
+approved. Every assigned model must also be priced. `SpendingPolicy.assert_agent_model`
+refuses any other model, including an approved model assigned to a different agent, an
+agent missing from the register, or a policy with no register at all.
+
+The check runs three times, each before any API call:
+- `build_deep_agent_team` checks every agent against the team's model before the graph is built.
+- `StructuredPlanGenerator` checks the planner against the lead's model, since the lead writes the plan.
+- `ModelSpendingMiddleware` checks every model call per agent, so a model swapped into a
+  request is still refused.
+
+Each refusal raises `ModelNotApproved` and, when a `GovernanceAuditSink` is passed (for
+example `HashChainedAuditLog`), appends a `model.refused` event naming the control, agent,
+refused model and approved model. A refusal during a run is recorded as a failed run, not a
+limit. The scripted rehearsal model makes no API call and is exempt.
+
 ## Run limits (AGT-06, NFR-11)
 
 Every run is bounded. `ModelSpendingGuard` enforces the token and cost caps on each model

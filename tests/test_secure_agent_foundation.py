@@ -156,8 +156,13 @@ def _spending_guard(database_path: str) -> ModelSpendingGuard:
         run_usd_limit=Decimal("0.10"),
         project_usd_limit=Decimal(10),
         max_output_tokens=4096,
+        agent_models=_agent_models(model_name),
     )
     return ModelSpendingGuard(policy, SQLiteSpendingLedger(database_path, policy))
+
+
+def _agent_models(model_name: str) -> dict[str, str]:
+    return {name: model_name for name in AGENT_TOOLS}
 
 
 def _tools() -> list[Tool]:

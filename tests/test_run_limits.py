@@ -32,6 +32,7 @@ from langchain_core.outputs import ChatGeneration, ChatResult
 from langchain_core.tools import StructuredTool, ToolException
 
 from tests.test_secure_agent_foundation import (
+    _agent_models,
     _plan,
     _protector,
     _RecordingChatAnthropic,
@@ -235,6 +236,7 @@ def test_token_cap_stops_the_run_through_the_same_path(tmp_path) -> None:
         run_usd_limit=Decimal("0.10"),
         project_usd_limit=Decimal(10),
         max_output_tokens=50,
+        agent_models=_agent_models(model_name),
     )
     guard = ModelSpendingGuard(policy, SQLiteSpendingLedger(str(tmp_path / "s.sqlite"), policy))
     limiter = RunLimiter(RunLimits())

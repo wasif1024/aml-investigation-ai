@@ -3,11 +3,18 @@ import json
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import date
-from typing import Annotated, Any, Literal, Protocol
+from typing import Annotated, Any, Literal, Protocol, get_args
 
 from aml_contracts.privacy import PiiProtector
 from aml_contracts.tools import ALL_TOOLS, is_allowed
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
 
 
 class ToolDenied(PermissionError):
@@ -87,11 +94,28 @@ DraftLimitation = Literal[
 ]
 
 
+DraftRecommendation = Literal["close", "escalate", "request_information"]
+DraftConfidence = Literal["low", "medium", "high"]
+
+
 class InvestigationDraft(StrictInput):
+    """AGT-05: every draft states one recommendation, a confidence level and limitations."""
+
     claims: list[Claim] = Field(min_length=1, max_length=100)
-    recommendation: Literal["close", "escalate", "request_information"]
-    confidence: Literal["low", "medium", "high"]
-    limitations: list[DraftLimitation] = Field(max_length=50)
+    recommendation: DraftRecommendation
+    confidence: DraftConfidence
+    limitations: list[DraftLimitation] = Field(
+        min_length=1,
+        max_length=len(get_args(DraftLimitation)),
+        json_schema_extra={"uniqueItems": True},
+    )
+
+    @field_validator("limitations")
+    @classmethod
+    def limitations_are_unique(cls, value: list[DraftLimitation]) -> list[DraftLimitation]:
+        if len(set(value)) != len(value):
+            raise ValueError("limitations must not repeat a code")
+        return value
 
 
 class DraftInput(CaseInput):

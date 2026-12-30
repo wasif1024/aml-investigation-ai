@@ -18,7 +18,9 @@ from .drafts import PendingDraftStore
 from .gateway import (
     AlertRuleClaim,
     Claim,
+    DraftConfidence,
     DraftLimitation,
+    DraftRecommendation,
     InvestigationDraft,
     ToolContext,
     ToolDenied,
@@ -28,6 +30,18 @@ from .gateway import (
 )
 
 _PAGE_SIZE = 200
+_RECOMMENDATION_TEXT: dict[DraftRecommendation, str] = {
+    "close": "Close as a false positive.",
+    "escalate": "Escalate for four-eyes approval.",
+    "request_information": "Request more information before a decision.",
+}
+
+_CONFIDENCE_TEXT: dict[DraftConfidence, str] = {
+    "low": "Low.",
+    "medium": "Medium.",
+    "high": "High.",
+}
+
 _LIMITATION_TEXT: dict[DraftLimitation, str] = {
     "case_scoped_evidence": "This draft uses only evidence linked to the current case.",
     "alert_linked_activity_only": (
@@ -286,12 +300,22 @@ class SyntheticDatasetToolBackend:
 
         draft = InvestigationDraft.model_validate(arguments["draft"])
         rendered_claims = self._validate_and_render_claims(evidence, draft.claims)
+        limitations = [_LIMITATION_TEXT[code] for code in draft.limitations]
         rendered_draft = {
             "summary": "\n".join(claim["statement"] for claim in rendered_claims),
             "claims": rendered_claims,
             "recommendation": draft.recommendation,
             "confidence": draft.confidence,
-            "limitations": [_LIMITATION_TEXT[code] for code in draft.limitations],
+            "limitations": limitations,
+            # Fixed text that closes the draft, so it always ends with all three (AGT-05).
+            "conclusion": "\n".join(
+                [
+                    f"Recommendation: {_RECOMMENDATION_TEXT[draft.recommendation]}",
+                    f"Confidence: {_CONFIDENCE_TEXT[draft.confidence]}",
+                    "Limitations:",
+                    *(f"- {text}" for text in limitations),
+                ]
+            ),
         }
 
         protector = self._pii_for_run(context.run_id)

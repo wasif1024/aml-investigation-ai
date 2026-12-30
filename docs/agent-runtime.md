@@ -34,7 +34,10 @@ facts or alert-rule facts, cite one current-case item, and match its value. The 
 the summary from those validated claims, without evaluation labels. Once the lead receives
 that status, runtime middleware ends the agent graph before another model or tool call;
 submission cannot share a model tool-call batch with other tools. Approved limitation codes
-are rendered as fixed text rather than model-authored prose. The reviewer API/UI, token issuer,
+are rendered as fixed text rather than model-authored prose. Every draft must state one
+recommendation, a confidence level and at least one non-repeated limitation code, or it fails
+schema validation; the stored draft ends with a fixed-text `conclusion` built from those three
+values (AGT-05). The reviewer API/UI, token issuer,
 and end-to-end run wiring are not connected; this local adapter is not a production data source.
 
 ## MCP-only specialist delegation

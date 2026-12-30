@@ -206,9 +206,9 @@
 
     <rect class="neutral" x="1165" y="740" width="270" height="118" rx="9"/>
     <text class="card-title" x="1181" y="767">Hash-chain audit</text>
-    <text class="small" x="1181" y="791">Audit library implemented</text>
+    <text class="small" x="1181" y="791">Hash chain + evidence packages</text>
     <text class="small" x="1181" y="814">Durable production sink pending</text>
-    <text class="tiny" x="1181" y="838">Tool events · model refusals</text>
+    <text class="tiny" x="1181" y="838">Packages verify without a database</text>
 
     <text class="tiny" x="1002" y="681">Plan commit</text>
   </g>

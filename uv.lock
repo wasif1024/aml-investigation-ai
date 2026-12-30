@@ -6,6 +6,7 @@ requires-python = "==3.13.*"
 members = [
     "aml-agent-runtime",
     "aml-approval-service",
+    "aml-audit-service",
     "aml-case-service",
     "aml-contracts",
     "aml-governance-service",
@@ -63,6 +64,21 @@ dependencies = [
 requires-dist = [{ name = "aml-case-service", editable = "services/case" }]
 
 [[package]]
+name = "aml-audit-service"
+version = "0.1.0"
+source = { editable = "services/audit" }
+dependencies = [
+    { name = "aml-contracts" },
+    { name = "aml-phase1" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "aml-contracts", editable = "packages/contracts" },
+    { name = "aml-phase1", editable = "packages/phase1" },
+]
+
+[[package]]
 name = "aml-case-service"
 version = "0.1.0"
 source = { editable = "services/case" }
@@ -86,6 +102,7 @@ source = { virtual = "." }
 dev = [
     { name = "aml-agent-runtime" },
     { name = "aml-approval-service" },
+    { name = "aml-audit-service" },
     { name = "aml-case-service" },
     { name = "aml-contracts" },
     { name = "aml-governance-service" },
@@ -101,6 +118,7 @@ dev = [
 dev = [
     { name = "aml-agent-runtime", editable = "apps/agent-runtime" },
     { name = "aml-approval-service", editable = "services/approval" },
+    { name = "aml-audit-service", editable = "services/audit" },
     { name = "aml-case-service", editable = "services/case" },
     { name = "aml-contracts", editable = "packages/contracts" },
     { name = "aml-governance-service", editable = "services/governance" },

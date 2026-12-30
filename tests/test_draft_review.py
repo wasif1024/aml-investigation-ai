@@ -34,7 +34,8 @@ class _Setup:
         self.backend = SyntheticDatasetToolBackend(
             self.dataset, self.cases, self.alerts, rules, lambda _: protector, self.drafts
         )
-        self.gateway = ToolGateway(self.backend, _AuditSink(), lambda _: protector)
+        self.tool_audit = _AuditSink()
+        self.gateway = ToolGateway(self.backend, self.tool_audit, lambda _: protector)
 
         self.case_store = SQLiteCaseStore(tmp_path / "cases.sqlite")
         self.case_store.create(

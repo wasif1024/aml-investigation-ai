@@ -420,6 +420,27 @@ class SQLiteDraftReviewStore:
             connection.commit()
         return export
 
+    def exports(self, case_id: str) -> tuple[dict[str, Any], ...]:
+        """Every SAR draft export of the case, with its file hashes, oldest first."""
+        with sqlite3.connect(self._database_path) as connection:
+            rows = connection.execute(
+                """
+                SELECT export_id, draft_version, exported_by, exported_at, json_sha256,
+                       pdf_sha256
+                FROM sar_exports WHERE case_id = ? ORDER BY rowid
+                """,
+                (case_id,),
+            ).fetchall()
+        keys = (
+            "export_id",
+            "draft_version",
+            "exported_by",
+            "exported_at",
+            "json_sha256",
+            "pdf_sha256",
+        )
+        return tuple(dict(zip(keys, row, strict=True)) for row in rows)
+
     def _approved_escalation(
         self, case_id: str
     ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:

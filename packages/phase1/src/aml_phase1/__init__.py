@@ -1,4 +1,4 @@
-from .audit import AuditEntry, HashChainedAuditLog
+from .audit import AuditEntry, HashChainedAuditLog, entry_digest
 from .dataset import generate_dataset, generate_evaluation_fixture
 from .detection import DetectionEngine, load_rules, project_case_evidence, validate_dataset
 from .models import (
@@ -26,6 +26,7 @@ __all__ = [
     "GroundTruth",
     "HashChainedAuditLog",
     "Transaction",
+    "entry_digest",
     "generate_dataset",
     "generate_evaluation_fixture",
     "load_rules",

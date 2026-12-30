@@ -495,6 +495,19 @@ class SQLiteCaseStore:
             partial_work=json.loads(row[6]) if row[6] else None,
         )
 
+    def runs(self, case_id: str) -> tuple[InvestigationRun, ...]:
+        """Every investigation run of the case, oldest first."""
+        with sqlite3.connect(self._database_path) as connection:
+            run_ids = [
+                row[0]
+                for row in connection.execute(
+                    "SELECT run_id FROM investigation_runs WHERE case_id = ? "
+                    "ORDER BY started_at, run_id",
+                    (case_id,),
+                )
+            ]
+        return tuple(run for run_id in run_ids if (run := self.get_run(run_id)) is not None)
+
     def stop_investigation_run(
         self,
         *,

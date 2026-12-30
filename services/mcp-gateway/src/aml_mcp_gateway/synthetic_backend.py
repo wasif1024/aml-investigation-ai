@@ -120,6 +120,16 @@ class SyntheticDatasetToolBackend:
     def known_identifiers(self) -> Mapping[str, str]:
         return self._known_identifiers
 
+    def evidence_payload(self, case_id: str) -> dict[str, Any]:
+        """Raw case evidence (alerts, accounts, transactions) for an AUD-02 package.
+
+        Not sanitized: the package builder tokenizes the whole package once.
+        """
+        evidence = self._evidence_by_case.get(case_id)
+        if evidence is None:
+            raise LookupError(f"No synthetic evidence exists for case {case_id}")
+        return evidence.to_backend_payload()
+
     async def execute(
         self, tool_name: str, context: ToolContext, arguments: Mapping[str, Any]
     ) -> Mapping[str, Any]:

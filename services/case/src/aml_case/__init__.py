@@ -1,4 +1,5 @@
 from .states import (
+    AgentSwitch,
     CaseAction,
     CaseClosure,
     CaseRecord,
@@ -11,6 +12,7 @@ from .states import (
 )
 
 __all__ = [
+    "AgentSwitch",
     "CaseAction",
     "CaseClosure",
     "CaseRecord",

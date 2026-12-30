@@ -1,0 +1,13 @@
+[project]
+name = "aml-governance-service"
+version = "0.1.0"
+description = "Model, prompt and rule registers, kill switch and incidents for the AML investigation system"
+requires-python = ">=3.13,<3.14"
+dependencies = []
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/aml_governance"]

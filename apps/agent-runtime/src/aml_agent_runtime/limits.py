@@ -10,7 +10,7 @@ import time
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, Protocol
 
 import yaml
 from langchain.agents.middleware import (
@@ -21,7 +21,7 @@ from langchain.agents.middleware import (
 )
 from langchain_core.messages import ToolMessage
 
-RunLimitName = Literal["steps", "tool_calls", "wall_clock", "tokens", "cost"]
+RunLimitName = Literal["steps", "tool_calls", "wall_clock", "tokens", "cost", "kill_switch"]
 
 # Fixed, data-free reasons recorded when a run stops. Never record exception text here.
 LIMIT_REASONS: dict[RunLimitName, str] = {
@@ -30,7 +30,15 @@ LIMIT_REASONS: dict[RunLimitName, str] = {
     "wall_clock": "Run stopped: the wall-clock time limit was reached.",
     "tokens": "Run stopped: the per-run token limit was reached.",
     "cost": "Run stopped: a spending limit was reached.",
+    "kill_switch": "Run stopped: agent investigations were switched off.",
 }
+
+
+class AgentSwitch(Protocol):
+    """GOV-03 kill switch, as ``aml_governance.SQLiteKillSwitch`` provides it."""
+
+    def is_enabled(self) -> bool: ...
+
 
 _MAX_RECORDED_OUTPUT_CHARS = 4000
 
@@ -84,8 +92,14 @@ class RunUsage:
 class RunLimiter:
     """Shared by the lead and every specialist, so limits cover the whole run."""
 
-    def __init__(self, limits: RunLimits, clock: Callable[[], float] = time.monotonic):
+    def __init__(
+        self,
+        limits: RunLimits,
+        clock: Callable[[], float] = time.monotonic,
+        switch: AgentSwitch | None = None,
+    ):
         self.limits = limits
+        self.switch = switch
         self._clock = clock
         self._lock = threading.Lock()
         self._runs: dict[str, RunUsage] = {}
@@ -158,6 +172,9 @@ class RunLimiter:
         return usage
 
     def _check_clock(self, usage: RunUsage) -> None:
+        # GOV-03: a switched-off run stops at its next step or tool call.
+        if self.switch is not None and not self.switch.is_enabled():
+            raise RunLimitExceeded("kill_switch")
         if self._clock() - usage.started >= self.limits.max_seconds:
             raise RunLimitExceeded("wall_clock")
 

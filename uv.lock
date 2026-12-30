@@ -8,6 +8,7 @@ members = [
     "aml-approval-service",
     "aml-case-service",
     "aml-contracts",
+    "aml-governance-service",
     "aml-investigation-ai",
     "aml-mcp-gateway",
     "aml-phase1",
@@ -72,6 +73,11 @@ version = "0.1.0"
 source = { editable = "packages/contracts" }
 
 [[package]]
+name = "aml-governance-service"
+version = "0.1.0"
+source = { editable = "services/governance" }
+
+[[package]]
 name = "aml-investigation-ai"
 version = "0.1.0"
 source = { virtual = "." }
@@ -82,6 +88,7 @@ dev = [
     { name = "aml-approval-service" },
     { name = "aml-case-service" },
     { name = "aml-contracts" },
+    { name = "aml-governance-service" },
     { name = "aml-mcp-gateway" },
     { name = "aml-phase1" },
     { name = "pytest" },
@@ -96,6 +103,7 @@ dev = [
     { name = "aml-approval-service", editable = "services/approval" },
     { name = "aml-case-service", editable = "services/case" },
     { name = "aml-contracts", editable = "packages/contracts" },
+    { name = "aml-governance-service", editable = "services/governance" },
     { name = "aml-mcp-gateway", editable = "services/mcp-gateway" },
     { name = "aml-phase1", editable = "packages/phase1" },
     { name = "pytest", specifier = ">=8" },

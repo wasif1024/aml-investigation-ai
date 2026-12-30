@@ -252,6 +252,8 @@ async def run_planned_investigation(
     saved, the case keeps its state and is flagged for manual work, and a ``StoppedRun``
     is returned. Any other failure is recorded the same way and then re-raised (NFR-11).
     """
+    if limiter.switch is None:
+        raise ValueError("A run needs the GOV-03 kill switch on its run limiter")
     limiter.start(run_id)
     plan: InvestigationPlan | None = None
     deadline = asyncio.timeout(limiter.limits.max_seconds)

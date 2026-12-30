@@ -93,6 +93,13 @@ class _RecordingAgent:
         return {"submitted": True}
 
 
+class _SwitchOn:
+    """A GOV-03 kill switch that stays on."""
+
+    def is_enabled(self) -> bool:
+        return True
+
+
 class _UnusedStopRecorder:
     def stop_investigation_run(self, **_: object) -> None:
         raise AssertionError("A successful run must not be recorded as stopped")
@@ -1415,7 +1422,7 @@ def test_plan_is_persisted_before_agent_invocation() -> None:
             generator=_Generator(),
             store=store,
             agent=agent,
-            limiter=RunLimiter(RunLimits()),
+            limiter=RunLimiter(RunLimits(), switch=_SwitchOn()),
             stop_recorder=_UnusedStopRecorder(),
         )
     )

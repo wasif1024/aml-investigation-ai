@@ -39,6 +39,7 @@ sequenceDiagram
     participant Backend as Synthetic ToolBackend
     participant DraftStore as SQLite pending-draft store
     participant Cases as SQLite case store
+    participant Approval as Approval service
     participant Reviewer as Human reviewer
 
     App->>Cases: Assigned L1 starts run (case moves to In review)
@@ -70,8 +71,10 @@ sequenceDiagram
         Runtime->>Cases: Stop run, save sanitized partial work, flag manual work
         Note over Cases: Case keeps its state (NFR-11)
     end
-    Reviewer->>App: Review queue (not connected)
-    Reviewer-->>App: Accept, edit, or reject (not implemented)
+    Reviewer->>App: Review queue (UI and API not connected)
+    App->>Approval: L1 accepts, edits (re-checked) or rejects; closes or proposes escalation
+    App->>Approval: Independent L2, then a different MLRO, approve
+    Approval-->>App: SAR draft as JSON and PDF bytes (never filed)
 ```
 
 ## Component responsibilities
@@ -87,9 +90,9 @@ sequenceDiagram
 | Planning | Structured planning covers the four fixed specialists. The plan is checked for PII and stored before lead execution. SQLite is only a local foundation; production persistence and audit integration remain. |
 | Case service | `services/case` stores case states and role-checked transitions, assignment and queues, owner-started runs, and stopped runs with partial work and the manual-work flag. Every change appends a transition row. It is a SQLite foundation; the approval and governance services and the API in front of it are pending. |
 | Privacy | Run-scoped HMAC tokenization, common-pattern redaction, untrusted-text delimiters, model-boundary checks, and tool-result sanitization are implemented. A secure run-key source and full production data inventory still need integration. |
-| MCP gateway | Seven strict tools, JWT verification, role/case/customer/alert scope checks, output sanitization, and hash-only audit events are implemented behind backend/audit interfaces. The local synthetic backend serves all seven tools when given a persistent draft store. A draft must carry typed, evidence-checked claims, one recommendation, a confidence level and at least one limitation, and is stored with a fixed-text conclusion (AGT-04, AGT-05). Reviewer workflow, token issuance, and end-to-end application wiring remain. |
+| MCP gateway | Seven strict tools, JWT verification, role/case/customer/alert scope checks, output sanitization, and hash-only audit events are implemented behind backend/audit interfaces. The local synthetic backend serves all seven tools when given a persistent draft store. A draft must carry typed, evidence-checked claims, one recommendation, a confidence level and at least one limitation, and is stored with a fixed-text conclusion (AGT-04, AGT-05). Token issuance and end-to-end application wiring remain; the reviewer workflow lives in the approval service. |
 | External model and traces | Model calls are guarded and should contain tokenized data only. LangSmith client creation is opt-in and provides redaction callbacks; tracing remains off until the complete application path is verified. |
-| Human workflow | Dashboard, authenticated API, four-eyes approvals, and review screens are planned; case assignment exists in the case service, and `services/approval` records L1 accept, edit and reject decisions on versioned drafts, re-checking every edit with the agent draft's validation (HIT-01), lets the L1 owner close a case as a false positive on an accepted close draft (HIT-02), and lets the owner propose escalation for an L2 who did not investigate or review the case to approve or reject (HIT-03, four-eyes). Agents can only prepare a draft; a person remains responsible for disposition. |
+| Human workflow | Dashboard, authenticated API, four-eyes approvals, and review screens are planned; case assignment exists in the case service, and `services/approval` records L1 accept, edit and reject decisions on versioned drafts, re-checking every edit with the agent draft's validation (HIT-01), lets the L1 owner close a case as a false positive on an accepted close draft (HIT-02), lets the owner propose escalation for an L2 who did not investigate or review the case to approve or reject (HIT-03, four-eyes), and lets a further, independent MLRO approve the SAR draft and export it as JSON and PDF, with no filing endpoint (HIT-04). Agents can only prepare a draft; a person remains responsible for disposition. |
 | Evaluation | The deterministic M1 gate verifies all five planted typologies and rejects all five planted near-misses at 100% precision and recall. The broader EV-01–EV-09 evaluation set is not implemented. Labels are consumed only by offline evaluation and are not exposed through the agent runtime or MCP tools. |
 
 For role-level tool lists, privacy behavior, and runtime setup, see

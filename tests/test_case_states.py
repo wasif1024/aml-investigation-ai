@@ -77,9 +77,8 @@ def test_case_transitions_cover_review_escalation_and_terminal_states(tmp_path) 
     assert mlro_review is not None
     assert mlro_review.state == CaseState.MLRO_REVIEW
 
-    rejected_mlro = store.transition(
+    rejected_mlro = store.reject_sar(
         case_id="case-1",
-        action=CaseAction.REJECT_MLRO,
         role="mlro",
         actor_id="mlro-1",
         reason="Request more evidence",

@@ -2,9 +2,9 @@
 
 Draft review, four-eyes approval and SAR draft export. Covers HIT-01 to HIT-04.
 
-Status: HIT-01 draft review, HIT-02 false-positive closure and HIT-03 four-eyes escalation
-are implemented as a SQLite foundation (`aml_approval`). HIT-04, the API in front of it and
-production persistence are not started.
+Status: HIT-01 to HIT-04 (draft review, false-positive closure, four-eyes escalation, and
+MLRO approval with SAR draft export) are implemented as a SQLite foundation
+(`aml_approval`). The API in front of it and production persistence are not started.
 
 ## Draft review (HIT-01)
 
@@ -46,3 +46,22 @@ edited first. `approve_escalation` and `reject_escalation` pass `reviewers(case_
 (everyone who decided on or wrote a draft version) to the case store, which refuses any L2
 who investigated or reviewed the case. Self-approval is therefore refused whatever role the
 person signs in with. Each step appends an `escalation.*` audit event when a sink is given.
+
+## MLRO approval and SAR draft export (HIT-04)
+
+After the L2 approval, `approve_sar` lets an MLRO who neither investigated nor reviewed the
+case, and who is not the approving L2, approve the SAR draft; the case closes as `Closed
+escalated`. `reject_sar` returns it to `Pending review`, with a reason.
+
+`export_sar_draft` works only for the MLRO, on a `Closed escalated` case whose latest
+proposal has an L2 approval and then an MLRO approval by different people. It returns a
+`SarDraftExport` with JSON and PDF bytes of the proposed, accepted draft version: the
+tokenized summary, cited claims with evidence IDs, the fixed-text conclusion, and the
+proposal, L2 and MLRO steps with actor, time and reason. Both formats say they are not
+filed. The PDF comes from `render_text_pdf`, a small dependency-free text PDF writer. Each
+export is recorded, with SHA-256 hashes of both files, in an append-only `sar_exports`
+table and as a `sar.exported` audit event with `filed: false`.
+
+**Nothing is filed.** The service returns bytes to its caller and has no outbound filing
+endpoint; a test checks that the package imports no network module and exposes no filing
+or sending method.

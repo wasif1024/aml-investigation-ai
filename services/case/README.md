@@ -63,3 +63,10 @@ add people only it knows about through `other_investigators`; the approval servi
 its draft reviewers. An L2 who only assigned or reassigned the case stays independent. Each
 decision row records the proposal's draft version. The generic `transition` refuses all
 three actions.
+
+## MLRO approval (HIT-04)
+
+`approve_sar` (to `Closed escalated`) and `reject_sar` (to `Pending review`) need the MLRO
+role, a reason, an actor who is not an investigator, and an L2 approval after the latest
+proposal by a different person. `transitions(case_id)` returns the full history, including
+draft versions. The generic `transition` refuses both actions.

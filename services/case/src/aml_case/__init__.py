@@ -1,5 +1,6 @@
 from .states import (
     CaseAction,
+    CaseClosure,
     CaseRecord,
     CaseRole,
     CaseState,
@@ -11,6 +12,7 @@ from .states import (
 
 __all__ = [
     "CaseAction",
+    "CaseClosure",
     "CaseRecord",
     "CaseRole",
     "CaseState",

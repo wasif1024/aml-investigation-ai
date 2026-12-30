@@ -2,8 +2,9 @@
 
 Draft review, four-eyes approval and SAR draft export. Covers HIT-01 to HIT-04.
 
-Status: HIT-01 draft review is implemented as a SQLite foundation (`aml_approval`). HIT-02 to
-HIT-04, the API in front of it and production persistence are not started.
+Status: HIT-01 draft review and HIT-02 false-positive closure are implemented as a SQLite
+foundation (`aml_approval`). HIT-03, HIT-04, the API in front of it and production
+persistence are not started.
 
 ## Draft review (HIT-01)
 
@@ -26,3 +27,13 @@ HIT-04, the API in front of it and production persistence are not started.
 - Draft versions and decisions are append-only: database triggers refuse updates and
   deletes. When an audit sink such as `HashChainedAuditLog` is given, each decision is
   appended as a `draft.decision` event in the same transaction, before it is committed.
+
+## False-positive closure (HIT-02)
+
+`close_false_positive` lets the case's assigned L1 close a `Pending review` case alone. It
+needs a reason, and the latest draft version must be accepted and recommend `close`. To
+close against a draft that recommends something else, the L1 first edits the draft, with a
+reason, and accepts the edit; a rejected draft is never the basis for closure. The case
+store records the user, role, time, reason and draft version atomically. With an audit sink,
+a `case.closed_false_positive` event follows the case write; the two stores are separate
+databases, so the persistent audit wiring (AUD-01 sink) must make this durable.

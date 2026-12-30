@@ -100,7 +100,7 @@ _TRANSITIONS: dict[
     ),
     CaseAction.CLOSE_FALSE_POSITIVE: (
         CaseState.PENDING_REVIEW,
-        frozenset({"l1_investigator", "l2_senior_investigator"}),
+        frozenset({"l1_investigator"}),
         CaseState.CLOSED_FALSE_POSITIVE,
     ),
     CaseAction.CLOSE_NO_ESCALATION: (
@@ -113,6 +113,18 @@ _TRANSITIONS: dict[
 
 class CaseTransitionError(ValueError):
     pass
+
+
+@dataclass(frozen=True)
+class CaseClosure:
+    """HIT-02: who closed the case, when, why, and on which draft version."""
+
+    case_id: str
+    actor_id: str
+    role: str
+    reason: str
+    draft_version: int
+    closed_at: str
 
 
 @dataclass(frozen=True)
@@ -179,10 +191,11 @@ class SQLiteCaseStore:
                 )
                 """
             )
-            try:
-                connection.execute("ALTER TABLE case_transitions ADD COLUMN assigned_to TEXT")
-            except sqlite3.OperationalError:
-                pass
+            for column in ("assigned_to TEXT", "draft_version INTEGER"):
+                try:
+                    connection.execute(f"ALTER TABLE case_transitions ADD COLUMN {column}")
+                except sqlite3.OperationalError:
+                    pass
             connection.execute(
                 """
                 CREATE TABLE IF NOT EXISTS investigation_runs (
@@ -551,6 +564,10 @@ class SQLiteCaseStore:
                 connection.commit()
             return self.get(case_id)
 
+        if action == CaseAction.CLOSE_FALSE_POSITIVE:
+            raise CaseTransitionError(
+                "Use close_false_positive, which records the owner and draft version"
+            )
         role_spec = _TRANSITIONS.get(action)
         if role_spec is None:
             raise CaseTransitionError(f"Unsupported case action: {action}")
@@ -612,6 +629,94 @@ class SQLiteCaseStore:
             )
             connection.commit()
         return self.get(case_id)
+
+    def close_false_positive(
+        self,
+        *,
+        case_id: str,
+        actor_id: str,
+        role: CaseRole,
+        reason: str,
+        draft_version: int,
+    ) -> CaseRecord:
+        """HIT-02: the case's L1 owner closes it alone, recording reason and draft version."""
+        expected_state, allowed_roles, next_state = _TRANSITIONS[CaseAction.CLOSE_FALSE_POSITIVE]
+        if role not in allowed_roles:
+            raise CaseTransitionError(f"{role} cannot close a case as a false positive")
+        if not actor_id.strip():
+            raise CaseTransitionError("A non-empty actor ID is required")
+        if not reason.strip():
+            raise CaseTransitionError("A reason is required to close a case as a false positive")
+        if (
+            isinstance(draft_version, bool)
+            or not isinstance(draft_version, int)
+            or draft_version < 1
+        ):
+            raise CaseTransitionError("A positive draft version is required")
+        occurred_at = datetime.now(UTC).isoformat()
+        with sqlite3.connect(self._database_path, timeout=30) as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute(
+                "SELECT state, assigned_role, assigned_to FROM cases WHERE case_id = ?",
+                (case_id,),
+            ).fetchone()
+            if row is None:
+                raise CaseTransitionError(f"Unknown case: {case_id}")
+            if CaseState(row[0]) != expected_state:
+                raise CaseTransitionError(
+                    f"Cannot close as a false positive in state {row[0]}; requires {expected_state}"
+                )
+            if row[1] != "l1_investigator" or row[2] != actor_id:
+                raise CaseTransitionError(
+                    "Only the case's assigned L1 investigator may close it as a false positive"
+                )
+            connection.execute(
+                "UPDATE cases SET state = ? WHERE case_id = ?", (next_state, case_id)
+            )
+            connection.execute(
+                """
+                INSERT INTO case_transitions
+                    (case_id, from_state, to_state, action, role, actor_id, occurred_at,
+                     reason, assigned_to, draft_version)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    case_id,
+                    expected_state,
+                    next_state,
+                    CaseAction.CLOSE_FALSE_POSITIVE,
+                    role,
+                    actor_id,
+                    occurred_at,
+                    reason.strip(),
+                    row[2],
+                    draft_version,
+                ),
+            )
+            connection.commit()
+        return self.get(case_id)
+
+    def closure(self, case_id: str) -> CaseClosure | None:
+        with sqlite3.connect(self._database_path) as connection:
+            row = connection.execute(
+                """
+                SELECT actor_id, role, reason, draft_version, occurred_at
+                FROM case_transitions
+                WHERE case_id = ? AND action = ?
+                ORDER BY transition_id DESC LIMIT 1
+                """,
+                (case_id, CaseAction.CLOSE_FALSE_POSITIVE),
+            ).fetchone()
+        if row is None:
+            return None
+        return CaseClosure(
+            case_id=case_id,
+            actor_id=row[0],
+            role=row[1],
+            reason=row[2],
+            draft_version=row[3],
+            closed_at=row[4],
+        )
 
     def stop_run(
         self,

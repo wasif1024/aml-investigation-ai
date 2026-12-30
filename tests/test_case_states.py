@@ -3,6 +3,8 @@ from aml_case import (
     CaseAction,
     CaseState,
     CaseTransitionError,
+    InvestigationRun,
+    RunStatus,
     SQLiteCaseStore,
 )
 
@@ -296,4 +298,83 @@ def test_assignment_role_limits_and_terminal_reassignment(tmp_path) -> None:
             role="l2_senior_investigator",
             actor_id="l2-1",
             assigned_to="l1-2",
+        )
+
+
+def test_assigned_owner_starts_run_and_run_is_persisted(tmp_path) -> None:
+    store = _store(tmp_path)
+    store.create(case_id="case-1", customer_id="customer-1", alert_ids=("alert-1",))
+    store.transition(
+        case_id="case-1",
+        action=CaseAction.ASSIGN,
+        role="l1_investigator",
+        actor_id="l1-1",
+        assigned_to="l1-1",
+    )
+
+    run = store.start_investigation_run(
+        run_id="run-1",
+        case_id="case-1",
+        owner_id="l1-1",
+        reason="Owner accepted the case",
+    )
+
+    assert isinstance(run, InvestigationRun)
+    assert run.case_id == "case-1"
+    assert run.owner_id == "l1-1"
+    assert run.status == RunStatus.RUNNING
+    assert store.get_run("run-1") == run
+    assert store.get("case-1").state == CaseState.IN_REVIEW
+    assert [event["action"] for event in store.assignment_history("case-1")] == ["assign"]
+
+
+def test_non_owner_unassigned_and_duplicate_active_runs_are_rejected(tmp_path) -> None:
+    store = _store(tmp_path)
+    store.create(case_id="case-1", customer_id="customer-1", alert_ids=("alert-1",))
+
+    with pytest.raises(CaseTransitionError, match="must be Assigned"):
+        store.start_investigation_run(
+            run_id="run-1",
+            case_id="case-1",
+            owner_id="l1-1",
+        )
+
+    store.transition(
+        case_id="case-1",
+        action=CaseAction.ASSIGN,
+        role="l2_senior_investigator",
+        actor_id="l2-1",
+        assigned_to="l1-1",
+    )
+    with pytest.raises(CaseTransitionError, match="assigned L1"):
+        store.start_investigation_run(
+            run_id="run-1",
+            case_id="case-1",
+            owner_id="l1-other",
+        )
+
+    store.start_investigation_run(
+        run_id="run-1",
+        case_id="case-1",
+        owner_id="l1-1",
+    )
+    store.create(case_id="case-2", customer_id="customer-2", alert_ids=("alert-2",))
+    store.transition(
+        case_id="case-2",
+        action=CaseAction.ASSIGN,
+        role="l1_investigator",
+        actor_id="l1-1",
+        assigned_to="l1-1",
+    )
+    with pytest.raises(CaseTransitionError, match="Run ID already exists"):
+        store.start_investigation_run(
+            run_id="run-1",
+            case_id="case-2",
+            owner_id="l1-1",
+        )
+    with pytest.raises(CaseTransitionError, match="active investigation run"):
+        store.start_investigation_run(
+            run_id="run-2",
+            case_id="case-1",
+            owner_id="l1-1",
         )

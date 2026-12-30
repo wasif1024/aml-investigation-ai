@@ -78,6 +78,62 @@ class ToolAccessMiddleware(AgentMiddleware):
         return handler(request)
 
 
+class DelegationBoundaryMiddleware(AgentMiddleware):
+    _FORBIDDEN_PAYLOAD_KEYS = frozenset(
+        {
+            "case_id",
+            "customer_id",
+            "customer_token",
+            "account_id",
+            "transaction_id",
+            "alert_id",
+            "amount_minor",
+        }
+    )
+
+    def __init__(
+        self,
+        allowed_delegates: frozenset[str],
+        protector: PiiProtector,
+    ):
+        super().__init__()
+        self._allowed_delegates = allowed_delegates
+        self._protector = protector
+
+    def wrap_tool_call(self, request: ToolCallRequest, handler: Callable[..., Any]) -> Any:
+        tool_name = request.tool_call.get("name")
+        if tool_name != "task":
+            # Non-delegation lead tools are governed by ToolAccessMiddleware.
+            return handler(request)
+
+        args = request.tool_call.get("args", {})
+        if not isinstance(args, dict):
+            raise ToolException("Delegation arguments must be a JSON object")
+        unexpected = set(args) - {"subagent_type", "description"}
+        if unexpected:
+            raise ToolException("Delegation arguments must not contain case or evidence payloads")
+        specialist = args.get("subagent_type")
+        if specialist not in self._allowed_delegates:
+            raise ToolException("Delegation target is not an assigned specialist")
+        description = args.get("description")
+        if not isinstance(description, str) or not description.strip():
+            raise ToolException("Delegation requires a non-empty objective")
+        if len(description) > 1000:
+            raise ToolException("Delegation objective is too long")
+        for key in self._FORBIDDEN_PAYLOAD_KEYS:
+            if key in description.lower():
+                raise ToolException(
+                    "Delegation objectives must not contain evidence payload fields"
+                )
+        try:
+            self._protector.assert_clean(description)
+        except ValueError as error:
+            raise ToolException(
+                "Delegation objective contained unredacted personal data"
+            ) from error
+        return handler(request)
+
+
 class ModelSpendingMiddleware(AgentMiddleware):
     def __init__(self, guard: ModelSpendingGuard, protector: PiiProtector):
         super().__init__()

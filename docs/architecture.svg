@@ -165,7 +165,7 @@
     <text class="card-title" x="936" y="499">Agents</text>
     <text class="small" x="936" y="524">Lead + four fixed specialists</text>
     <text class="small" x="936" y="546">Objective-only task delegation</text>
-    <text class="small" x="936" y="568">Run limits: steps · tools · time</text>
+    <text class="small" x="936" y="568">Run limits + kill switch per step</text>
     <text class="small" x="936" y="590">Application run wiring pending</text>
 
     <rect class="neutral" x="1190" y="472" width="245" height="142" rx="10"/>

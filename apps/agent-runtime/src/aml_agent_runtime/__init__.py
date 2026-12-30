@@ -1,5 +1,5 @@
 from .agents import build_deep_agent_team, expected_tool_surface, register_aml_harness_profile
-from .limits import RunLimiter, RunLimitExceeded, RunLimitMiddleware, RunLimits
+from .limits import AgentSwitch, RunLimiter, RunLimitExceeded, RunLimitMiddleware, RunLimits
 from .middleware import DelegationBoundaryMiddleware
 from .planning import (
     InvestigationPlan,
@@ -26,6 +26,7 @@ from .spending import (
 
 __all__ = [
     "AgentRegistry",
+    "AgentSwitch",
     "BudgetExceeded",
     "DelegationBoundaryMiddleware",
     "GovernanceAuditSink",

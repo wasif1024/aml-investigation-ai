@@ -53,7 +53,7 @@ remain incomplete.
 - [x] HIT-02 Close as false positive: L1 owner alone, on an accepted close draft; records user, time, reason, draft version
 - [x] HIT-03 Four-eyes approval: owner proposes on an accepted escalate draft; only an L2 who did not investigate or review decides
 - [x] HIT-04 SAR draft export: MLRO after an independent L2; JSON and PDF; recorded and audited; nothing filed
-- [ ] GOV-03 Kill switch
+- [x] GOV-03 Kill switch: governance officer only; new runs refused and logged; running ones stop at the next step
 - [ ] AUD-02 Evidence package (NFR-13)
 - [ ] OBS-01 Trace redaction; adapt WindOps `trace_redaction.py` (NFR-10)
 - [ ] OBS-02 Trace tags

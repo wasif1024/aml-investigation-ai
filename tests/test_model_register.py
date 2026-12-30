@@ -30,6 +30,7 @@ from tests.test_secure_agent_foundation import (
     _protector,
     _RecordingChatAnthropic,
     _spending_guard,
+    _SwitchOn,
     _tools,
 )
 
@@ -211,7 +212,7 @@ def test_refusal_during_a_run_is_recorded_as_a_failure_not_a_limit(tmp_path) -> 
                 generator=_Generator(),
                 store=_Store(),
                 agent=_Agent(),
-                limiter=RunLimiter(RunLimits()),
+                limiter=RunLimiter(RunLimits(), switch=_SwitchOn()),
                 stop_recorder=recorder,
             )
         )

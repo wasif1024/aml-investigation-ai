@@ -81,6 +81,10 @@ middleware and sanitized again); the case keeps its state and gets the `manual_w
 and a `stop_run` transition is logged with role `system`. The runner returns a `StoppedRun`.
 Any other failure is recorded the same way with outcome `failed`, then re-raised.
 
+The limiter also carries the GOV-03 kill switch and checks it with the clock before every
+step and tool call, so a switched-off run stops at its next step with limit `kill_switch`.
+`run_planned_investigation` refuses a limiter without a switch.
+
 ## MCP-only specialist delegation
 
 The lead delegates only through Deep Agents `task` calls. `DelegationBoundaryMiddleware`

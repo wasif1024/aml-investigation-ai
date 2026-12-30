@@ -12,6 +12,7 @@ dev = [
     "aml-approval-service",
     "aml-case-service",
     "aml-contracts",
+    "aml-governance-service",
     "aml-mcp-gateway",
     "aml-phase1",
     "pytest>=8",
@@ -29,6 +30,7 @@ members = [
     "services/mcp-gateway",
     "services/case",
     "services/approval",
+    "services/governance",
 ]
 
 [tool.uv.sources]
@@ -36,6 +38,7 @@ aml-agent-runtime = { workspace = true }
 aml-approval-service = { workspace = true }
 aml-case-service = { workspace = true }
 aml-contracts = { workspace = true }
+aml-governance-service = { workspace = true }
 aml-mcp-gateway = { workspace = true }
 aml-phase1 = { workspace = true }
 

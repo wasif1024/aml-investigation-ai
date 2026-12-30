@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, Protocol
 
 
 class CaseState(StrEnum):
@@ -36,6 +36,7 @@ class CaseAction(StrEnum):
     CLOSE_FALSE_POSITIVE = "close_false_positive"
     CLOSE_NO_ESCALATION = "close_no_escalation"
     STOP_RUN = "stop_run"
+    RUN_REFUSED = "run_refused"
 
 
 CaseRole = Literal["l1_investigator", "l2_senior_investigator", "mlro"]
@@ -178,9 +179,16 @@ class InvestigationRun:
     partial_work: Mapping[str, Any] | None = None
 
 
+class AgentSwitch(Protocol):
+    """GOV-03 kill switch, as ``aml_governance.SQLiteKillSwitch`` provides it."""
+
+    def is_enabled(self) -> bool: ...
+
+
 class SQLiteCaseStore:
-    def __init__(self, database_path: str | Path):
+    def __init__(self, database_path: str | Path, kill_switch: AgentSwitch | None = None):
         self._database_path = str(database_path)
+        self._kill_switch = kill_switch
         if not self._database_path or self._database_path == ":memory:":
             raise ValueError("SQLiteCaseStore requires a persistent, file-backed database")
         with sqlite3.connect(self._database_path) as connection:
@@ -405,6 +413,27 @@ class SQLiteCaseStore:
                 raise CaseTransitionError(
                     "Only the assigned L1 investigator may start this case's run"
                 )
+            if self._kill_switch is not None and not self._kill_switch.is_enabled():
+                # GOV-03: record the refused run, then refuse it.
+                connection.execute(
+                    """
+                    INSERT INTO case_transitions
+                        (case_id, from_state, to_state, action, role, actor_id,
+                         occurred_at, reason, assigned_to)
+                    VALUES (?, ?, ?, 'run_refused', 'l1_investigator', ?, ?, ?, ?)
+                    """,
+                    (
+                        case_id,
+                        state,
+                        state,
+                        owner_id,
+                        started_at,
+                        "Agent investigations are switched off.",
+                        owner_id,
+                    ),
+                )
+                connection.commit()
+                raise CaseTransitionError("Agent investigations are switched off (GOV-03)")
             duplicate = connection.execute(
                 "SELECT run_id FROM investigation_runs WHERE run_id = ?",
                 (run_id,),

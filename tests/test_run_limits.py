@@ -37,6 +37,7 @@ from tests.test_secure_agent_foundation import (
     _protector,
     _RecordingChatAnthropic,
     _spending_guard,
+    _SwitchOn,
     _tools,
 )
 
@@ -108,6 +109,8 @@ def _case_store(tmp_path) -> SQLiteCaseStore:
 
 
 def _run(agent, limiter, case_store, plan_store=None):
+    if limiter.switch is None:
+        limiter.switch = _SwitchOn()  # these tests are about limits, not the kill switch
     return asyncio.run(
         run_planned_investigation(
             run_id=RUN_ID,

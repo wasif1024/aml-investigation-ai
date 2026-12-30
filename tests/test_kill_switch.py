@@ -189,5 +189,6 @@ def test_a_run_without_a_kill_switch_is_refused(tmp_path) -> None:
                 agent=None,
                 limiter=RunLimiter(RunLimits()),
                 stop_recorder=None,
+                agent_models={"lead": "claude-haiku-5-5"},
             )
         )

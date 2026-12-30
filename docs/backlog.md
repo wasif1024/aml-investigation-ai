@@ -56,7 +56,7 @@ remain incomplete.
 - [x] GOV-03 Kill switch: governance officer only; new runs refused and logged; running ones stop at the next step
 - [x] AUD-02 Evidence package (NFR-13): tokenized full case history with digest; verifies offline
 - [x] OBS-01 Trace redaction (NFR-10): anonymizer covers inputs, outputs, metadata and errors; leakage-tested on captured request bodies
-- [ ] OBS-02 Trace tags
+- [x] OBS-02 Trace tags: case, run, model and prompt version on every trace; fails closed without an anonymizing client
 - [ ] Core evaluation set, 15 runs, at most $1.50
 
 **Gate M3:** one case runs end to end, to SAR draft export.

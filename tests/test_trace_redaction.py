@@ -179,6 +179,8 @@ def test_client_is_off_by_default_and_uses_the_anonymizer_when_enabled(monkeypat
         langsmith_client_from_environment(_protector())
 
     monkeypatch.setenv("LANGSMITH_API_KEY", "test-not-a-key")
+    # The production client may fetch server info; answer locally, never over the network.
+    monkeypatch.setattr(Client, "request_with_retries", _Recorder())
     client = langsmith_client_from_environment(_protector())
     assert client._anonymizer is not None
     assert client._hide_run_error(f"boom {NAME}") == f"boom {REDACTED}"

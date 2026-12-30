@@ -1424,6 +1424,7 @@ def test_plan_is_persisted_before_agent_invocation() -> None:
             agent=agent,
             limiter=RunLimiter(RunLimits(), switch=_SwitchOn()),
             stop_recorder=_UnusedStopRecorder(),
+            agent_models=_agent_models("claude-3-5-haiku-latest"),
         )
     )
 

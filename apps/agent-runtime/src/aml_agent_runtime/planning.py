@@ -19,6 +19,7 @@ from .spending import (
     RunContext,
     model_id,
 )
+from .tracing import tagged_trace_context, trace_tags
 
 SpecialistName = Literal[
     "transaction_analyst",
@@ -244,6 +245,7 @@ async def run_planned_investigation(
     agent: AgentRunner,
     limiter: RunLimiter,
     stop_recorder: RunStopRecorder,
+    agent_models: Mapping[str, str],
 ) -> Any:
     """Run one bounded investigation (AGT-06).
 
@@ -254,6 +256,38 @@ async def run_planned_investigation(
     """
     if limiter.switch is None:
         raise ValueError("A run needs the GOV-03 kill switch on its run limiter")
+    # OBS-02: every trace of this run, planner and agents alike, carries these tags.
+    tags, metadata = trace_tags(
+        case_id=case_id, run_id=run_id, agent_models=agent_models, prompt_pins=registry.pins
+    )
+    with tagged_trace_context(tags, metadata):
+        return await _bounded_run(
+            run_id=run_id,
+            case_id=case_id,
+            case_brief=case_brief,
+            registry=registry,
+            protector=protector,
+            generator=generator,
+            store=store,
+            agent=agent,
+            limiter=limiter,
+            stop_recorder=stop_recorder,
+        )
+
+
+async def _bounded_run(
+    *,
+    run_id: str,
+    case_id: str,
+    case_brief: str,
+    registry: AgentRegistry,
+    protector: PiiProtector,
+    generator: PlanGenerator,
+    store: PlanStore,
+    agent: AgentRunner,
+    limiter: RunLimiter,
+    stop_recorder: RunStopRecorder,
+) -> Any:
     limiter.start(run_id)
     plan: InvestigationPlan | None = None
     deadline = asyncio.timeout(limiter.limits.max_seconds)

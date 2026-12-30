@@ -41,7 +41,7 @@ remain incomplete.
 - [x] AGT-05 Recommendation, confidence, limitations: required schema fields, at least one limitation code, fixed-text conclusion
 - [x] AGT-06 Run limits (NFR-11): steps, tool calls, wall clock, tokens and cost; stop, save sanitized partial work, flag the case
 - [x] AGT-08 Agents stop at Pending review
-- [ ] GOV-01 Approved models only
+- [x] GOV-01 Approved models only: per-agent register, refused before any API call and logged
 - [x] GOV-02 Approved prompts and preloaded skills only
 - [ ] NFR-09 Only tokenized data reaches Claude (review 6)
 - [ ] Three real runs, at most $0.30: measure cost and time (NFR-02)

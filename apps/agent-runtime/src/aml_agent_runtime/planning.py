@@ -12,7 +12,13 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from .limits import LIMIT_REASONS, RunLimiter, RunLimitExceeded, RunLimitName
 from .registry import AgentRegistry
-from .spending import BudgetExceeded, ModelSpendingGuard, RunContext
+from .spending import (
+    BudgetExceeded,
+    GovernanceAuditSink,
+    ModelSpendingGuard,
+    RunContext,
+    model_id,
+)
 
 SpecialistName = Literal[
     "transaction_analyst",
@@ -91,6 +97,7 @@ class StructuredPlanGenerator:
         model: BaseChatModel,
         specialists: Sequence[str],
         spending_guard: ModelSpendingGuard | None = None,
+        audit: GovernanceAuditSink | None = None,
     ):
         if getattr(model, "_is_rehearsal", False):
             self._model = model.with_structured_output(
@@ -100,6 +107,8 @@ class StructuredPlanGenerator:
         else:
             if spending_guard is None:
                 raise ValueError("A live model requires a model spending guard")
+            # GOV-01: the lead writes the plan (AGT-02), so it must use the lead's model.
+            spending_guard.policy.assert_agent_model("lead", model_id(model), audit)
             self._model = model.bind(
                 max_tokens=spending_guard.policy.max_output_tokens
             ).with_structured_output(InvestigationPlan, include_raw=True)

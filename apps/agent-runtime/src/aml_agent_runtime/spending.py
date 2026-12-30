@@ -1,10 +1,10 @@
 import asyncio
 import sqlite3
-from collections.abc import Awaitable, Callable, Sequence
-from dataclasses import dataclass
+from collections.abc import Awaitable, Callable, Mapping, Sequence
+from dataclasses import dataclass, field
 from decimal import Decimal
 from pathlib import Path
-from typing import Any, TypedDict
+from typing import Any, Protocol, TypedDict
 from uuid import uuid4
 
 import yaml
@@ -19,6 +19,16 @@ class RunContext(TypedDict):
 
 class BudgetExceeded(RuntimeError):
     pass
+
+
+class ModelNotApproved(BudgetExceeded):
+    """GOV-01: a model ID that is not on the approved register for this agent."""
+
+
+class GovernanceAuditSink(Protocol):
+    """Matches ``HashChainedAuditLog.append``; governance refusals are recorded here."""
+
+    def append(self, event_type: str, payload: dict[str, Any]) -> Any: ...
 
 
 @dataclass(frozen=True)
@@ -51,10 +61,14 @@ class SpendingPolicy:
     run_usd_limit: Decimal
     project_usd_limit: Decimal
     max_output_tokens: int
+    # GOV-01 approved model register: the one model each agent may use.
+    agent_models: Mapping[str, str] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         if not self.allowed_models or not self.allowed_models <= self.pricing.keys():
             raise ValueError("Every approved model must have explicit pricing")
+        if not set(self.agent_models.values()) <= self.allowed_models:
+            raise ValueError("Every assigned agent model must be an approved model")
         if self.run_token_limit <= 0 or self.max_output_tokens <= 0:
             raise ValueError("Token limits must be positive")
         if self.run_usd_limit <= 0 or self.project_usd_limit <= 0:
@@ -93,6 +107,11 @@ class SpendingPolicy:
                 ),
             )
 
+        if not all(
+            isinstance(name, str) and isinstance(model, str) and model
+            for name, model in agent_models.items()
+        ):
+            raise TypeError("Assigned agent models must map agent names to model IDs")
         allowed_models = frozenset(agent_models.values())
         if "evaluator" in raw:
             allowed_models |= {raw["evaluator"]}
@@ -103,6 +122,7 @@ class SpendingPolicy:
             run_usd_limit=_decimal_rate(caps.get("run_usd")),
             project_usd_limit=_decimal_rate(caps.get("project_usd")),
             max_output_tokens=_positive_int(caps.get("call_output_tokens"), "call_output_tokens"),
+            agent_models=dict(agent_models),
         )
 
     def cost(self, model_name: str, input_tokens: int, output_tokens: int) -> Decimal:
@@ -124,7 +144,31 @@ class SpendingPolicy:
 
     def assert_model_allowed(self, model_name: str) -> None:
         if model_name not in self.allowed_models or model_name not in self.pricing:
-            raise BudgetExceeded(f"Model {model_name!r} is not approved and priced")
+            raise ModelNotApproved(f"Model {model_name!r} is not approved and priced")
+
+    def assert_agent_model(
+        self,
+        agent_name: str,
+        model_name: str,
+        audit: GovernanceAuditSink | None = None,
+    ) -> None:
+        """Refuse, and log, any model that is not the one approved for this agent."""
+        assigned = self.agent_models.get(agent_name)
+        if assigned is not None and model_name == assigned and model_name in self.pricing:
+            return
+        if audit is not None:
+            audit.append(
+                "model.refused",
+                {
+                    "control": "GOV-01",
+                    "agent": agent_name,
+                    "model": model_name,
+                    "approved_model": assigned,
+                },
+            )
+        raise ModelNotApproved(
+            f"Model {model_name!r} is not on the approved register for agent {agent_name!r}"
+        )
 
 
 class SQLiteSpendingLedger:
@@ -288,7 +332,7 @@ class ModelSpendingGuard:
         max_output_tokens: int,
         invoke: Callable[[], Any],
     ) -> Any:
-        model_name = _model_name(model)
+        model_name = model_id(model)
         self.policy.assert_model_allowed(model_name)
         input_tokens = _count_tokens(model, messages, tools)
         call_id = self._reserve(run_id, model_name, input_tokens, max_output_tokens)
@@ -306,7 +350,7 @@ class ModelSpendingGuard:
         invoke: Callable[[], Awaitable[Any]],
         usage_source: Callable[[Any], Any] | None = None,
     ) -> Any:
-        model_name = _model_name(model)
+        model_name = model_id(model)
         self.policy.assert_model_allowed(model_name)
         input_tokens = await asyncio.to_thread(_count_tokens, model, messages, tools)
         call_id = self._reserve(run_id, model_name, input_tokens, max_output_tokens)
@@ -345,8 +389,11 @@ def _positive_int(value: Any, name: str) -> int:
     return value
 
 
-def _model_name(model: Any) -> str:
-    model_name = getattr(model, "model", None)
+def model_id(model: Any) -> str:
+    # create_deep_agent also accepts a "provider:model" string.
+    model_name = (
+        model.rpartition(":")[2] if isinstance(model, str) else getattr(model, "model", None)
+    )
     if not isinstance(model_name, str) or not model_name:
         raise BudgetExceeded("Model identifier is unavailable for spending controls")
     return model_name

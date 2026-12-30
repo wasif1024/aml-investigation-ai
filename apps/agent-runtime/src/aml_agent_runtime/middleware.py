@@ -12,7 +12,7 @@ from langchain.agents.middleware import (
 from langchain_core.messages import ToolMessage
 from langchain_core.tools import ToolException
 
-from .spending import BudgetExceeded, ModelSpendingGuard
+from .spending import BudgetExceeded, GovernanceAuditSink, ModelSpendingGuard, model_id
 
 
 def _assert_message_clean(message: Any, protector: PiiProtector) -> None:
@@ -177,10 +177,18 @@ class DelegationBoundaryMiddleware(AgentMiddleware):
 
 
 class ModelSpendingMiddleware(AgentMiddleware):
-    def __init__(self, guard: ModelSpendingGuard, protector: PiiProtector):
+    def __init__(
+        self,
+        guard: ModelSpendingGuard,
+        protector: PiiProtector,
+        agent_name: str,
+        audit: GovernanceAuditSink | None = None,
+    ):
         super().__init__()
         self._guard = guard
         self._protector = protector
+        self._agent_name = agent_name
+        self._audit = audit
 
     def _call_options(self, request: ModelRequest) -> tuple[str, list[Any], int, ModelRequest]:
         runtime = request.runtime
@@ -188,6 +196,10 @@ class ModelSpendingMiddleware(AgentMiddleware):
         run_id = context.get("run_id") if isinstance(context, Mapping) else None
         if not isinstance(run_id, str) or not run_id.strip():
             raise BudgetExceeded("Run context is required before a model call")
+        # GOV-01 on every call, so a model swapped into a request is still refused.
+        self._guard.policy.assert_agent_model(
+            self._agent_name, model_id(request.model), self._audit
+        )
 
         for message in request.messages:
             _assert_message_clean(message, self._protector)

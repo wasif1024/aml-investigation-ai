@@ -15,6 +15,8 @@ from .registry import AgentRegistry, load_agent_registry
 from .rehearsal import ScriptedChatModel
 from .spending import (
     BudgetExceeded,
+    GovernanceAuditSink,
+    ModelNotApproved,
     ModelPricing,
     ModelSpendingGuard,
     RunContext,
@@ -26,7 +28,9 @@ __all__ = [
     "AgentRegistry",
     "BudgetExceeded",
     "DelegationBoundaryMiddleware",
+    "GovernanceAuditSink",
     "InvestigationPlan",
+    "ModelNotApproved",
     "ModelPricing",
     "ModelSpendingGuard",
     "PlanStep",

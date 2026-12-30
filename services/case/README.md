@@ -12,8 +12,10 @@ The service defines:
   `MLRO review`, and three terminal states.
 - Explicit role-authorized transitions. `manual_work` is a flag, not a state; a stopped
   run preserves the prior case state.
-- L2 rejection returns the case to `Pending review`. MLRO rejection also returns it to
-  `Pending review`.
+- Escalation is four-eyes (HIT-03): the L1 owner proposes it with `propose_escalation`, and
+  only an L2 who did not investigate the case may `approve_escalation` or
+  `reject_escalation`. L2 rejection returns the case to `Pending review`. MLRO rejection also
+  returns it to `Pending review`.
 - MLRO approval closes the case as `Closed escalated`. Only the case's assigned L1 may close
   it as a false positive, through `close_false_positive` (HIT-02); the generic `transition`
   refuses that action. L1/L2 may close a reviewed case as closed without escalation.
@@ -48,3 +50,16 @@ do it, with a non-empty reason and the positive draft version the decision rests
 transition row records the user, role, time, reason and draft version in one write, and
 `closure(case_id)` reads it back. The approval service calls it only for an accepted
 version that recommends `close`.
+
+## Four-eyes escalation (HIT-03)
+
+`propose_escalation` is for the case's assigned L1, from `Pending review`, with a reason and
+the draft version, and moves the case to `L2 review`. `approve_escalation` (to `MLRO review`)
+and `reject_escalation` (back to `Pending review`) need the L2 role, a reason, and an actor
+who is not an investigator of the case. `investigators(case_id)` lists everyone ever
+assigned the case, every run owner, and everyone who started a run, submitted a draft,
+requested or returned information, proposed the escalation or closed the case. A caller can
+add people only it knows about through `other_investigators`; the approval service passes
+its draft reviewers. An L2 who only assigned or reassigned the case stays independent. Each
+decision row records the proposal's draft version. The generic `transition` refuses all
+three actions.

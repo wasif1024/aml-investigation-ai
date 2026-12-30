@@ -983,6 +983,81 @@ def test_hidden_filesystem_tool_call_is_denied_by_role_middleware(tmp_path) -> N
     assert all("read_file" not in names for names in model.offered_tool_names)
 
 
+def test_lead_delegation_rejects_direct_evidence_payload(tmp_path) -> None:
+    model = _RecordingChatAnthropic(
+        model="claude-3-5-haiku-latest",
+        api_key="sk-test",
+        first_tool_name="task",
+        first_tool_args={
+            "subagent_type": "transaction_analyst",
+            "description": "Review evidence.",
+            "transaction_id": "txn-42",
+            "amount_minor": 12345,
+        },
+    )
+    agent = build_deep_agent_team(
+        model,
+        _tools(),
+        load_agent_registry(),
+        _protector(),
+        _spending_guard(str(tmp_path / "spend.sqlite")),
+    )
+
+    with pytest.raises(ToolException, match="evidence payload"):
+        agent.invoke(
+            {"messages": [HumanMessage(content="Review this case.")]},
+            context={"run_id": "delegation-payload-run"},
+        )
+
+
+def test_lead_delegation_rejects_unredacted_pii(tmp_path) -> None:
+    model = _RecordingChatAnthropic(
+        model="claude-3-5-haiku-latest",
+        api_key="sk-test",
+        first_tool_name="task",
+        first_tool_args={
+            "subagent_type": "transaction_analyst",
+            "description": "Review alice@example.com",
+        },
+    )
+    agent = build_deep_agent_team(
+        model,
+        _tools(),
+        load_agent_registry(),
+        _protector(),
+        _spending_guard(str(tmp_path / "spend-pii.sqlite")),
+    )
+    with pytest.raises(PrivacyViolation, match="Unredacted personal data"):
+        agent.invoke(
+            {"messages": [HumanMessage(content="Review this case.")]},
+            context={"run_id": "delegation-pii-run"},
+        )
+
+
+def test_lead_delegation_rejects_unknown_specialist(tmp_path) -> None:
+    model = _RecordingChatAnthropic(
+        model="claude-3-5-haiku-latest",
+        api_key="sk-test",
+        first_tool_name="task",
+        first_tool_args={
+            "subagent_type": "unknown_agent",
+            "description": "Review transaction evidence.",
+        },
+    )
+    agent = build_deep_agent_team(
+        model,
+        _tools(),
+        load_agent_registry(),
+        _protector(),
+        _spending_guard(str(tmp_path / "spend-specialist.sqlite")),
+    )
+    with pytest.raises(ToolException, match="assigned specialist"):
+        agent.invoke(
+            {"messages": [HumanMessage(content="Review this case.")]},
+            context={"run_id": "delegation-specialist-run"},
+        )
+
+
 def test_lead_stops_after_draft_is_persisted_for_pending_review(tmp_path) -> None:
     submitted: list[str] = []
 

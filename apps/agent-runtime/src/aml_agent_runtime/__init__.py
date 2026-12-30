@@ -1,4 +1,5 @@
 from .agents import build_deep_agent_team, expected_tool_surface, register_aml_harness_profile
+from .middleware import DelegationBoundaryMiddleware
 from .planning import (
     InvestigationPlan,
     PlanStep,
@@ -21,6 +22,7 @@ from .spending import (
 __all__ = [
     "AgentRegistry",
     "BudgetExceeded",
+    "DelegationBoundaryMiddleware",
     "InvestigationPlan",
     "ModelPricing",
     "ModelSpendingGuard",

@@ -11,6 +11,7 @@ from deepagents import (
 )
 
 from .middleware import (
+    DelegationBoundaryMiddleware,
     ModelSpendingMiddleware,
     PendingReviewStopMiddleware,
     PrivacyGuardMiddleware,
@@ -96,6 +97,10 @@ def build_deep_agent_team(
         subagents=subagents,
         middleware=[
             ToolAccessMiddleware(frozenset(lead.tools | {"task"})),
+            DelegationBoundaryMiddleware(
+                frozenset(lead.delegates),
+                protector,
+            ),
             PendingReviewStopMiddleware(),
             *(
                 [ModelSpendingMiddleware(spending_guard, protector)]

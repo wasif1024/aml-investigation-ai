@@ -36,7 +36,7 @@ remain incomplete.
 - [x] CASE-02 Assignment: persistent owner, L2 reassignment, queues, and audit history
 - [x] AGT-01 Owner starts a run: assigned-L1 owner, persisted run record, atomic state transition
 - [x] AGT-02 Stored plan foundation; persist before invoking the lead
-- [ ] AGT-03 Delegation, with data only through MCP
+- [x] AGT-03 Delegation, with data only through MCP: fixed specialist targets and objective-only task calls
 - [x] AGT-04 Typed evidence claims; validate citations and amount/date/direction/rule values, then render the summary
 - [ ] AGT-05 Recommendation, confidence, limitations
 - [ ] AGT-06 Run limits (NFR-11)

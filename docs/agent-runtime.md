@@ -37,6 +37,20 @@ submission cannot share a model tool-call batch with other tools. Approved limit
 are rendered as fixed text rather than model-authored prose. The reviewer API/UI, token issuer,
 and end-to-end run wiring are not connected; this local adapter is not a production data source.
 
+## MCP-only specialist delegation
+
+The lead delegates only through Deep Agents `task` calls. `DelegationBoundaryMiddleware`
+restricts each call to `subagent_type` plus a non-empty objective description. Evidence,
+customer, account, transaction, alert, draft, and identifier payload fields cannot be
+attached to the delegation call or embedded as payload-field names in the objective.
+The target must be one of the lead's fixed four specialists, and PII is rejected before
+the subagent graph starts.
+
+Specialists do not receive case records directly from the lead. They receive their fixed
+system prompt and delegated objective, then obtain case evidence exclusively through their
+role-scoped MCP tools. Tool arguments and results remain under the existing role and privacy
+middlewares.
+
 ## Approved prompts and skills
 
 `config/agents.yaml` lists exactly the five permitted roles, their prompt paths, tool

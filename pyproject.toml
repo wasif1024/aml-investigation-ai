@@ -9,6 +9,7 @@ dependencies = []
 [dependency-groups]
 dev = [
     "aml-agent-runtime",
+    "aml-api",
     "aml-approval-service",
     "aml-audit-service",
     "aml-case-service",
@@ -33,10 +34,12 @@ members = [
     "services/approval",
     "services/governance",
     "services/audit",
+    "apps/api",
 ]
 
 [tool.uv.sources]
 aml-agent-runtime = { workspace = true }
+aml-api = { workspace = true }
 aml-approval-service = { workspace = true }
 aml-audit-service = { workspace = true }
 aml-case-service = { workspace = true }

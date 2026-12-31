@@ -1,0 +1,22 @@
+[project]
+name = "aml-api"
+version = "0.1.0"
+description = "Role-checked HTTP API for people using the AML investigation system"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "aml-case-service",
+    "aml-phase1",
+    "fastapi>=0.115,<1",
+    "pyjwt[crypto]>=2.10,<3",
+]
+
+[tool.uv.sources]
+aml-case-service = { workspace = true }
+aml-phase1 = { workspace = true }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/aml_api"]

@@ -62,7 +62,7 @@ remain incomplete.
 **Gate M3:** one case runs end to end, to SAR draft export.
 
 ## Phase 4, weeks 7-8: dashboard, tests, release
-- [ ] UI-01 Queue (NFR-03)
+- [ ] UI-01 Queue (NFR-03): queue API built (filters, counts, JWT and role checks); dashboard page pending
 - [ ] UI-02 Case workspace
 - [ ] UI-03 Approval center
 - [ ] Full evaluation set, 60 runs, at most $6.00, EV-01 to EV-09

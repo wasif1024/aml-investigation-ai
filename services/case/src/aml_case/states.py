@@ -1,5 +1,6 @@
 import json
 import sqlite3
+from collections import Counter
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -159,6 +160,52 @@ class CaseRecord:
     manual_work: bool = False
     assigned_role: CaseRole | None = None
     assigned_to: str | None = None
+    typologies: tuple[str, ...] = ()
+    opened_at: str | None = None
+
+
+@dataclass(frozen=True)
+class QueueResult:
+    """UI-01: the cases that match the filters, and counts over exactly those cases."""
+
+    cases: tuple[CaseRecord, ...]
+    total: int
+    by_state: Mapping[str, int]
+    by_typology: Mapping[str, int]
+    by_owner: Mapping[str, int]
+
+
+_CASE_COLUMNS = (
+    "case_id, customer_id, state, alert_ids_json, manual_work, assigned_role, assigned_to, "
+    "typologies_json, opened_at"
+)
+
+
+def case_age_days(record: CaseRecord, now: datetime) -> int | None:
+    """Whole days since the case opened (CASE-03 age timer, UI-01 age filter)."""
+    if record.opened_at is None:
+        return None
+    # Synthetic timestamps carry no zone; treat any naive time as UTC.
+    opened = datetime.fromisoformat(record.opened_at)
+    if opened.tzinfo is None:
+        opened = opened.replace(tzinfo=UTC)
+    if now.tzinfo is None:
+        now = now.replace(tzinfo=UTC)
+    return max((now - opened).days, 0)
+
+
+def _case_record(row: tuple) -> CaseRecord:
+    return CaseRecord(
+        case_id=row[0],
+        customer_id=row[1],
+        state=CaseState(row[2]),
+        alert_ids=tuple(json.loads(row[3])),
+        manual_work=bool(row[4]),
+        assigned_role=row[5],
+        assigned_to=row[6],
+        typologies=tuple(json.loads(row[7] or "[]")),
+        opened_at=row[8],
+    )
 
 
 class RunStatus(StrEnum):
@@ -205,6 +252,11 @@ class SQLiteCaseStore:
                 )
                 """
             )
+            for column in ("typologies_json TEXT", "opened_at TEXT"):
+                try:
+                    connection.execute(f"ALTER TABLE cases ADD COLUMN {column}")
+                except sqlite3.OperationalError:
+                    pass
             connection.execute(
                 """
                 CREATE TABLE IF NOT EXISTS case_transitions (
@@ -249,26 +301,33 @@ class SQLiteCaseStore:
         case_id: str,
         customer_id: str,
         alert_ids: tuple[str, ...],
+        typologies: tuple[str, ...] = (),
+        opened_at: str | None = None,
     ) -> CaseRecord:
         record = CaseRecord(
             case_id=case_id,
             customer_id=customer_id,
             state=CaseState.NEW,
             alert_ids=tuple(alert_ids),
+            typologies=tuple(sorted(set(typologies))),
+            opened_at=opened_at or datetime.now(UTC).isoformat(),
         )
         with sqlite3.connect(self._database_path) as connection:
             connection.execute("BEGIN IMMEDIATE")
             connection.execute(
                 """
                 INSERT INTO cases
-                    (case_id, customer_id, state, alert_ids_json, manual_work)
-                VALUES (?, ?, ?, ?, 0)
+                    (case_id, customer_id, state, alert_ids_json, manual_work,
+                     typologies_json, opened_at)
+                VALUES (?, ?, ?, ?, 0, ?, ?)
                 """,
                 (
                     record.case_id,
                     record.customer_id,
                     record.state,
                     json.dumps(list(record.alert_ids), separators=(",", ":")),
+                    json.dumps(list(record.typologies), separators=(",", ":")),
+                    record.opened_at,
                 ),
             )
         return record
@@ -276,24 +335,9 @@ class SQLiteCaseStore:
     def get(self, case_id: str) -> CaseRecord | None:
         with sqlite3.connect(self._database_path) as connection:
             row = connection.execute(
-                """
-                SELECT customer_id, state, alert_ids_json, manual_work,
-                       assigned_role, assigned_to
-                FROM cases WHERE case_id = ?
-                """,
-                (case_id,),
+                f"SELECT {_CASE_COLUMNS} FROM cases WHERE case_id = ?", (case_id,)
             ).fetchone()
-        if row is None:
-            return None
-        return CaseRecord(
-            case_id=case_id,
-            customer_id=row[0],
-            state=CaseState(row[1]),
-            alert_ids=tuple(json.loads(row[2])),
-            manual_work=bool(row[3]),
-            assigned_role=row[4],
-            assigned_to=row[5],
-        )
+        return _case_record(row) if row else None
 
     def list_assigned(self, assigned_to: str) -> tuple[CaseRecord, ...]:
         if not assigned_to.strip():
@@ -303,49 +347,69 @@ class SQLiteCaseStore:
         with sqlite3.connect(self._database_path) as connection:
             rows = connection.execute(
                 f"""
-                SELECT case_id, customer_id, state, alert_ids_json, manual_work,
-                       assigned_role, assigned_to
-                FROM cases
+                SELECT {_CASE_COLUMNS} FROM cases
                 WHERE assigned_to = ? AND state NOT IN ({placeholders})
                 ORDER BY case_id
                 """,
                 (assigned_to, *terminal),
             ).fetchall()
-        return tuple(
-            CaseRecord(
-                case_id=row[0],
-                customer_id=row[1],
-                state=CaseState(row[2]),
-                alert_ids=tuple(json.loads(row[3])),
-                manual_work=bool(row[4]),
-                assigned_role=row[5],
-                assigned_to=row[6],
-            )
-            for row in rows
-        )
+        return tuple(_case_record(row) for row in rows)
 
     def list_unassigned(self) -> tuple[CaseRecord, ...]:
         with sqlite3.connect(self._database_path) as connection:
             rows = connection.execute(
-                """
-                SELECT case_id, customer_id, state, alert_ids_json, manual_work,
-                       assigned_role, assigned_to
-                FROM cases
-                WHERE assigned_to IS NULL
-                ORDER BY case_id
-                """
+                f"SELECT {_CASE_COLUMNS} FROM cases WHERE assigned_to IS NULL ORDER BY case_id"
             ).fetchall()
-        return tuple(
-            CaseRecord(
-                case_id=row[0],
-                customer_id=row[1],
-                state=CaseState(row[2]),
-                alert_ids=tuple(json.loads(row[3])),
-                manual_work=bool(row[4]),
-                assigned_role=row[5],
-                assigned_to=row[6],
-            )
-            for row in rows
+        return tuple(_case_record(row) for row in rows)
+
+    def queue(
+        self,
+        *,
+        state: CaseState | None = None,
+        owner: str | None = None,
+        unassigned: bool = False,
+        typology: str | None = None,
+        min_age_days: int | None = None,
+        max_age_days: int | None = None,
+        now: datetime | None = None,
+    ) -> QueueResult:
+        """UI-01: filter cases by state, owner, typology and age; count the matches."""
+        if owner is not None and unassigned:
+            raise CaseTransitionError("Filter by an owner or by unassigned, not both")
+        for name, value in (("min_age_days", min_age_days), ("max_age_days", max_age_days)):
+            if value is not None and (isinstance(value, bool) or value < 0):
+                raise CaseTransitionError(f"{name} must be a non-negative number of days")
+        reference = now or datetime.now(UTC)
+        with sqlite3.connect(self._database_path) as connection:
+            rows = connection.execute(
+                f"SELECT {_CASE_COLUMNS} FROM cases ORDER BY opened_at, case_id"
+            ).fetchall()
+        matched = []
+        for record in map(_case_record, rows):
+            age = case_age_days(record, reference)
+            if state is not None and record.state != CaseState(state):
+                continue
+            if owner is not None and record.assigned_to != owner:
+                continue
+            if unassigned and record.assigned_to is not None:
+                continue
+            if typology is not None and typology not in record.typologies:
+                continue
+            if min_age_days is not None and (age is None or age < min_age_days):
+                continue
+            if max_age_days is not None and (age is None or age > max_age_days):
+                continue
+            matched.append(record)
+        by_typology: dict[str, int] = {}
+        for record in matched:
+            for item in record.typologies:
+                by_typology[item] = by_typology.get(item, 0) + 1
+        return QueueResult(
+            cases=tuple(matched),
+            total=len(matched),
+            by_state=dict(Counter(str(record.state) for record in matched)),
+            by_typology=dict(sorted(by_typology.items())),
+            by_owner=dict(Counter(record.assigned_to or "unassigned" for record in matched)),
         )
 
     def assignment_history(self, case_id: str) -> tuple[dict[str, str | None], ...]:
@@ -1048,13 +1112,13 @@ class SQLiteCaseStore:
             connection.commit()
         return self.get(case_id)
 
-    def add_alert(self, *, case_id: str, alert_id: str) -> CaseRecord:
+    def add_alert(self, *, case_id: str, alert_id: str, typology: str | None = None) -> CaseRecord:
         if not alert_id.strip():
             raise CaseTransitionError("A non-empty alert ID is required")
         with sqlite3.connect(self._database_path, timeout=30) as connection:
             connection.execute("BEGIN IMMEDIATE")
             row = connection.execute(
-                "SELECT state, alert_ids_json FROM cases WHERE case_id = ?",
+                "SELECT state, alert_ids_json, typologies_json FROM cases WHERE case_id = ?",
                 (case_id,),
             ).fetchone()
             if row is None:
@@ -1067,9 +1131,16 @@ class SQLiteCaseStore:
             alert_ids = list(json.loads(row[1]))
             if alert_id not in alert_ids:
                 alert_ids.append(alert_id)
+            typologies = set(json.loads(row[2] or "[]"))
+            if typology:
+                typologies.add(typology)
             connection.execute(
-                "UPDATE cases SET alert_ids_json = ? WHERE case_id = ?",
-                (json.dumps(alert_ids, separators=(",", ":")), case_id),
+                "UPDATE cases SET alert_ids_json = ?, typologies_json = ? WHERE case_id = ?",
+                (
+                    json.dumps(alert_ids, separators=(",", ":")),
+                    json.dumps(sorted(typologies), separators=(",", ":")),
+                    case_id,
+                ),
             )
             connection.commit()
         return self.get(case_id)

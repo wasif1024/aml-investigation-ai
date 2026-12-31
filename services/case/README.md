@@ -24,6 +24,13 @@ The service defines:
 
 State transitions are serialized atomically and append an immutable transition-history row.
 
+## Queue (UI-01)
+
+Each case records its `typologies` (from its alerts' rules; `add_alert` adds new ones) and
+`opened_at`. `queue(...)` filters by state, owner or unassigned, typology, and minimum or
+maximum age in days, and returns a `QueueResult` with the matching cases and counts by state,
+typology and owner over exactly those cases.
+
 ## Assignment
 
 An L1 or L2 assigning a new case sets `Assigned` and records the assigned L1. L2 may reassign

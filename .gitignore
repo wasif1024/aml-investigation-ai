@@ -11,3 +11,6 @@ node_modules/
 *.sqlite
 *.sqlite3
 datasets/**/output/
+.local/
+*.tsbuildinfo
+next-env.d.ts

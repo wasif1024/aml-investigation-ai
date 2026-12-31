@@ -1,0 +1,31 @@
+{
+  "caseStates": [
+    "New",
+    "Assigned",
+    "In review",
+    "Pending review",
+    "Info requested",
+    "L2 review",
+    "MLRO review",
+    "Closed false positive",
+    "Closed no escalation",
+    "Closed escalated"
+  ],
+  "typologies": [
+    "structuring",
+    "rapid_pass_through",
+    "high_risk_jurisdiction",
+    "dormant_reactivation",
+    "funnel_account"
+  ],
+  "maxAgeDays": 3650,
+  "maxOwnerLength": 128,
+  "roles": [
+    "l1_investigator",
+    "l2_senior_investigator",
+    "mlro",
+    "governance_officer",
+    "platform_admin",
+    "auditor"
+  ]
+}

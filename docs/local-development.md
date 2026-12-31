@@ -34,6 +34,20 @@ flow are disabled. No users or passwords are seeded; create local test users in 
 admin console and assign roles there.
 
 The local bootstrap administrator is `admin`; its password comes from `KEYCLOAK_ADMIN_PASSWORD`
-in `.env`. This is a local development credential, not an application user. Realm role
-provisioning is in place; application login, API authorization checks, and agent service
-identity wiring remain separate work.
+in `.env`. This is a local development credential, not an application user. Application
+login (the dashboard, with PKCE) and API authorization checks are in place for the case queue;
+agent service identity wiring remains separate work.
+
+## Queue page
+
+With `make up` running, start the API and the dashboard in two terminals:
+
+```bash
+make api         # API on 127.0.0.1:8000, loads the seeded demo cases into .local/cases.sqlite
+make dashboard   # Next.js dashboard on http://localhost:3000 (Node 22)
+```
+
+Create a user in the `aml-local` realm, set a password, and assign a realm role such as
+`auditor` or `l2_senior_investigator`, then sign in at http://localhost:3000. An L1
+investigator sees only cases assigned to them; the governance officer and platform admin are
+refused case content.

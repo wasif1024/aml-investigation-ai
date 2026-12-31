@@ -3,8 +3,16 @@
 The only HTTP entry point for people. Mounts the services and checks the role on every route
 (NFR-06, NFR-07).
 
-Status: the UI-01 queue route is implemented (`aml_api`). Other routes, the dashboard and a
-run command for the local stack are pending.
+Status: the UI-01 queue route is implemented (`aml_api`) and the dashboard's queue page uses
+it. Other routes are pending.
+
+## Run it locally
+
+`make api` (that is, `uv run python -m aml_api --demo`) serves the API on `127.0.0.1:8000`
+and, if the case store at `.local/cases.sqlite` is empty, loads the seeded demo cases. Tokens
+are checked against the local realm's signing keys (`AML_OIDC_ISSUER`, default
+`http://localhost:8180/realms/aml-local`), so `make up` must be running; there is no
+development bypass. `--as-of 2026-04-01` fixes the clock for reproducible case ages.
 
 ## Authentication
 

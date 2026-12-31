@@ -17,8 +17,10 @@ The [CI workflow](../.github/workflows/ci.yml) runs:
 3. Restore dependencies from `uv.lock`.
 4. Run formatting, linting, local secret-hygiene checks, and tests.
 5. Run the deterministic Phase 1 evaluation.
-6. Build the Phase 1 package.
-7. Upload the package as a workflow artifact.
+6. In a parallel job, type-check, unit-test and build the dashboard (`npm ci`, `npm run check`
+   with Node 22).
+7. Build the Phase 1 package.
+8. Upload the package as a workflow artifact.
 
 ## Continuous delivery
 

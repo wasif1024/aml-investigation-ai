@@ -124,9 +124,9 @@
     <rect x="596" y="236" width="100" height="21" rx="10" fill="#e8edf2"/>
     <text class="pill-text" x="608" y="251">IN PROGRESS</text>
     <text class="card-title" x="596" y="282">Web UI + application API</text>
-    <text class="body" x="596" y="309">Queue API: JWT + role checks (UI-01)</text>
-    <text class="body" x="596" y="334">Dashboard pages not built yet</text>
-    <text class="small" x="596" y="357">No user-facing application yet</text>
+    <text class="body" x="596" y="309">Queue page + API: PKCE, JWT, roles (UI-01)</text>
+    <text class="body" x="596" y="334">Workspace and approval pages pending</text>
+    <text class="small" x="596" y="357">Next.js dashboard · FastAPI</text>
 
     <rect class="implemented" x="970" y="220" width="485" height="155" rx="13"/>
     <rect x="986" y="236" width="88" height="21" rx="10" fill="#d8eee1"/>
@@ -242,5 +242,5 @@
     <path class="flow" d="M1310 1102 H1355"/>
   </g>
 
-  <text class="small" x="42" y="1245">Current scope: synthetic investigations and local foundations. The UI, application API, approval and governance services, application authorization, runtime token issuer, and production data adapters are not yet integrated.</text>
+  <text class="small" x="42" y="1245">Current scope: synthetic investigations and local foundations. The queue page and its API run locally; the workspace and approval pages, the approval and governance service routes, the runtime token issuer, and production data adapters are not yet integrated.</text>
 </svg>

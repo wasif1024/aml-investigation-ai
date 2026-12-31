@@ -18,8 +18,11 @@ What exists as tested foundations:
 - **MCP gateway:** seven case-scoped tools over synthetic data. Drafts must cite evidence and
   state a recommendation, a confidence level and limitations, and stop at *Pending review*.
 
-Not yet built: the dashboard, the application API that connects these pieces, the approval
-and governance services, the runtime token issuer, and production data adapters. See the
+- **Dashboard and API:** the case queue page (UI-01) with Keycloak sign-in, over a
+  role-checked API (`make api`, `make dashboard`).
+
+Not yet built: the case workspace and approval pages and their API routes, the runtime token
+issuer, and production data adapters. See the
 [backlog](docs/backlog.md) for the remaining Phase 2 items (NFR-09, the first real runs).
 
 - [Requirements (SRS)](docs/SRS.pdf)
@@ -29,6 +32,7 @@ and governance services, the runtime token issuer, and production data adapters.
 - [Agent runtime foundation](docs/agent-runtime.md): roles, prompts/skills, tool boundaries, delegation, run limits, approved models, planning and privacy
 - [Case service](services/case/README.md): states, assignment, runs and stopped-run handling
 - [MCP gateway](services/mcp-gateway/README.md): the seven tools and draft validation
+- [Dashboard](apps/dashboard/README.md) and [API](apps/api/README.md): the case queue, sign-in and role checks
 - [Governance scope](docs/governance/aims-scope.md): system, roles, data, boundaries, and exclusions
 - [Local development](docs/local-development.md): Compose startup and Keycloak role IDs
 - [Local secrets](docs/local-secrets.md): local-only secret handling and checks
@@ -57,7 +61,8 @@ make rehearse          # deterministic model-free structured-planning rehearsal
 
 See [local development setup](docs/local-development.md) for the realm and role setup; no
 test users are seeded. The case service and agent runtime run as libraries in the tests;
-the application UI/API is not part of this stack yet. No command makes a paid Claude call:
+`make api` and `make dashboard` serve the queue page on http://localhost:3000 (Node 22 for the
+dashboard; see [its README](apps/dashboard/README.md)). No command makes a paid Claude call:
 `config/claude-policy.yaml` stays a draft until the governance officer approves it.
 
 ## Layout
